@@ -34,6 +34,26 @@ public final class GridModel {
     public Cell start() { return start; }
     public Cell goal() { return goal; }
 
+    /** Starter editor adapter: zero represents a wall; terrain remains stored separately. */
+    public int costAt(Cell cell) {
+        requireBounds(cell);
+        return walls[cell.row()][cell.column()] ? 0 : costs[cell.row()][cell.column()];
+    }
+
+    /** Paint a wall (0) or traversable terrain (1/3/5), reporting whether state changed. */
+    public boolean setCost(Cell cell, int cost) {
+        requireBounds(cell);
+        if (cost != 0) { GridRules.cost(cost); }
+        if (costAt(cell) == cost) { return false; }
+        if (cost == 0) {
+            setWall(cell, true);
+        } else {
+            setTerrainCost(cell, cost);
+            setWall(cell, false);
+        }
+        return true;
+    }
+
     public void setWall(Cell cell, boolean wall) {
         requireBounds(cell);
         if (wall && (cell.equals(start) || cell.equals(goal))) {
@@ -59,8 +79,19 @@ public final class GridModel {
         generationSettings = null;
     }
 
-    public void setStart(Cell start) { setEndpoints(start, goal); }
-    public void setGoal(Cell goal) { setEndpoints(start, goal); }
+    public boolean setStart(Cell start) {
+        requireOpen(start);
+        if (this.start.equals(start)) { return false; }
+        setEndpoints(start, goal);
+        return true;
+    }
+
+    public boolean setGoal(Cell goal) {
+        requireOpen(goal);
+        if (this.goal.equals(goal)) { return false; }
+        setEndpoints(start, goal);
+        return true;
+    }
 
     public GridSnapshot snapshot() {
         return new GridSnapshot(walls, costs, start, goal, generationSettings);

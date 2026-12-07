@@ -23,13 +23,25 @@ The final E6 release must also be validated in the team's target environment.
 | MazeGeneratorTest | 11 | Passed |
 | PathValidatorTest | 3 | Passed |
 | SearchAlgorithmsTest | 90 | Passed |
-| **Total** | **120** | **0 failures, 0 errors, 0 skipped** |
+| StarterGridModelTest | 7 | Passed |
+| SearchAlgorithmTest (starter regression tests) | 17 | Passed |
+| GridPanelIntegrationTest | 1 | Passed |
+| **Total** | **145** | **0 failures, 0 errors, 0 skipped** |
 
 `clean verify` compiles the code, runs the tests, and packages the executable
 shaded JAR. `--demo` exercises all four algorithms on all three presets and
 independently validates each successful route. Exact elapsed timings are
 intentionally not asserted. Detailed local reports are in
 `target/surefire-reports/` and are regenerated rather than committed.
+
+The `dev` starter has been integrated while retaining both original test suites.
+Its model tests explicitly place endpoints where the starter expects them; the
+new model defaults to opposite corners. Determinism tests compare path, outcome,
+metrics, and steps while excluding the newly recorded elapsed time. Added
+regressions check starter wall/terrain adapters and no-op edits. A headless EDT
+test paints all four algorithms' results in the existing GridPanel, exercises
+its brush callback/tooltip, and replaces its map with a 51 x 51 grid. This is not
+a claim of completed manual GUI acceptance testing.
 
 ## Versioned fixtures and independently checked answers
 

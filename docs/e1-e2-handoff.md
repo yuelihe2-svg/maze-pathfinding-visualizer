@@ -21,6 +21,13 @@ and array getters make defensive copies. Workers can safely share a snapshot;
 later edits cannot change it. Replacing grid dimensions means creating a new
 model. Endpoint changes validate both endpoints before mutating either.
 
+The integrated starter also supports `costAt`/`setCost` (0 means wall), boolean
+change results from `setStart`/`setGoal`, and `GridSnapshot(int[][], start, goal)`.
+The encoded constructor assigns hidden cost 1 to imported walls because that
+format contains no underlying terrain value. Save separate wall and cost arrays
+for lossless persistence. Painting a wall preserves its existing terrain;
+painting cost 1/3/5 opens it. No-op starter edits retain generation metadata.
+
 ```java
 import edu.nyu.cs6103.maze.model.*;
 
@@ -64,6 +71,12 @@ SearchResult right = Algorithm.ASTAR.search(input,
 `Algorithm` implements `SearchAlgorithm`. Each invocation owns all search state;
 enum instances are stateless. Calls are synchronous and perform no UI, database,
 executor, or session management. E4 must invoke them off the EDT.
+
+The starter's three-argument `search(snapshot, captureTrace, cancellationSupplier)`
+remains as an adapter. `BfsSearch` and `DijkstraSearch` delegate to the same E2
+engine. The integrated Swing starter lists all four algorithms and reads the
+current result/step types. Its single-worker lifecycle and static result view
+are partial E3/E4 work; synchronized playback and bounded execution still remain.
 
 | Field / method | Meaning |
 | --- | --- |

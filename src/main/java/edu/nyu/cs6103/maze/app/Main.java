@@ -5,19 +5,40 @@ import edu.nyu.cs6103.maze.search.Algorithm;
 import edu.nyu.cs6103.maze.search.PathValidator;
 import edu.nyu.cs6103.maze.search.SearchOutcome;
 import edu.nyu.cs6103.maze.search.SearchResult;
+import edu.nyu.cs6103.maze.ui.MazeFrame;
+import java.awt.GraphicsEnvironment;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 
-/** Headless E1/E2 demonstration until the desktop application is integrated. */
+/** Desktop entry point with a headless E1/E2 demonstration mode. */
 public final class Main {
     private Main() {
     }
 
     public static void main(String[] args) {
-        if (args.length != 1 || !"--demo".equals(args[0])) {
-            System.out.println("Maze Pathfinding Visualizer - E1/E2 model and search core");
-            System.out.println("Run: java -jar target/maze-visualizer.jar --demo");
-            System.out.println("Desktop UI, background execution and persistence await team integration.");
+        if (args.length == 1 && "--demo".equals(args[0])) {
+            runDemo();
             return;
         }
+        if (args.length != 0) {
+            System.err.println("Usage: java -jar target/maze-visualizer.jar [--demo]");
+            return;
+        }
+        if (GraphicsEnvironment.isHeadless()) {
+            System.err.println("The visualizer needs a desktop display. Use --demo for the headless example.");
+            System.exit(1);
+        }
+        SwingUtilities.invokeLater(() -> {
+            try {
+                UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+            } catch (Exception ignored) {
+                // The standard cross-platform look and feel is an acceptable fallback.
+            }
+            new MazeFrame().setVisible(true);
+        });
+    }
+
+    private static void runDemo() {
         for (SampleMaps.Sample sample : SampleMaps.presets()) {
             System.out.println("\n" + sample.id() + ": " + sample.description());
             for (Algorithm algorithm : Algorithm.values()) {

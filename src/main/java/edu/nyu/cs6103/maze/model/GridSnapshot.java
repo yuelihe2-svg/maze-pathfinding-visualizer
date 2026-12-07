@@ -8,12 +8,43 @@ import java.util.Optional;
 
 /** Deeply immutable weighted map, safe to share between workers and UI panels. */
 public final class GridSnapshot {
+    public static final int MAX_SIZE = 51;
+    private record DecodedGrid(boolean[][] walls, int[][] costs) { }
     private final boolean[][] walls;
     private final int[][] costs;
     private final Cell start;
     private final Cell goal;
     private final GenerationSettings generationSettings;
     private final int minimumTerrainCost;
+
+    /** Imports the starter's format: 0 = wall, 1/3/5 = open terrain. */
+    public GridSnapshot(int[][] encodedCosts, Cell start, Cell goal) {
+        this(decode(encodedCosts), start, goal);
+    }
+
+    private GridSnapshot(DecodedGrid decoded, Cell start, Cell goal) {
+        this(decoded.walls(), decoded.costs(), start, goal);
+    }
+
+    private static DecodedGrid decode(int[][] encoded) {
+        Objects.requireNonNull(encoded, "encodedCosts");
+        int columns = encoded.length == 0 || encoded[0] == null ? 0 : encoded[0].length;
+        GridRules.dimensions(encoded.length, columns);
+        boolean[][] walls = new boolean[encoded.length][columns];
+        int[][] costs = new int[encoded.length][columns];
+        for (int r = 0; r < encoded.length; r++) {
+            if (encoded[r] == null || encoded[r].length != columns) {
+                throw new IllegalArgumentException("The grid must be rectangular");
+            }
+            for (int c = 0; c < columns; c++) {
+                int value = encoded[r][c];
+                if (value != 0) { GridRules.cost(value); }
+                walls[r][c] = value == 0;
+                costs[r][c] = value == 0 ? 1 : value;
+            }
+        }
+        return new DecodedGrid(walls, costs);
+    }
 
     public GridSnapshot(boolean[][] walls, int[][] costs, Cell start, Cell goal) {
         this(walls, costs, start, goal, null);
@@ -79,6 +110,11 @@ public final class GridSnapshot {
         requireBounds(cell);
         return costs[cell.row()][cell.column()];
     }
+
+    public boolean isOpen(Cell cell) { return contains(cell) && !isWall(cell); }
+
+    /** Starter-compatible read view; use terrainCost to retain a wall's terrain. */
+    public int costAt(Cell cell) { return isWall(cell) ? 0 : terrainCost(cell); }
 
     /** Traversable neighbors in the proposal's north, east, south, west order. */
     public List<Cell> neighbors(Cell cell) {
