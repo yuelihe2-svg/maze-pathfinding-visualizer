@@ -1,13 +1,26 @@
 package edu.nyu.cs6103.maze.app;
 
-/** Entry point for the initial project scaffold. */
+import edu.nyu.cs6103.maze.ui.MazeFrame;
+import java.awt.GraphicsEnvironment;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+
+/** Desktop entry point; search and model tests do not need a display. */
 public final class Main {
-    private Main() {
-    }
+    private Main() { }
 
     public static void main(String[] args) {
-        System.out.println("Maze Pathfinding Visualizer - development scaffold");
-        System.out.println("Build setup is ready. Application features are pending implementation.");
-        System.out.println("See README.md and docs/proposal for the agreed project scope.");
+        if (GraphicsEnvironment.isHeadless()) {
+            System.err.println("The visualizer needs a desktop display. Run ./mvnw verify for headless tests.");
+            System.exit(1);
+        }
+        SwingUtilities.invokeLater(() -> {
+            try {
+                UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+            } catch (Exception ignored) {
+                // The standard cross-platform Swing look and feel is an acceptable fallback.
+            }
+            new MazeFrame().setVisible(true);
+        });
     }
 }
