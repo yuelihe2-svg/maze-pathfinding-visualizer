@@ -1,8 +1,9 @@
 # Initial development backlog
 
 The [supplied proposal](proposal/Maze_Pathfinding_Visualizer_Proposal.pdf) defines
-the full scope and acceptance criteria. All work below starts as **not started**.
-This summary does not replace the PDF's E1.1-E6.3 and D1-D7 criteria.
+the full scope and acceptance criteria. A runnable foundation now covers parts
+of E1-E4; no full EPIC is complete. This summary does not replace the PDF's
+E1.1-E6.3 and D1-D7 criteria.
 
 | EPIC | Lead | Reviewer | First deliverables |
 | --- | --- | --- | --- |
@@ -12,6 +13,21 @@ This summary does not replace the PDF's E1.1-E6.3 and D1-D7 criteria.
 | E4 Execution and preset batch | Boqing | Yueli | Two-worker bounded queue, session IDs, cancellation, preset batch |
 | E5 Persistence and history | Boqing | Yueli | Weighted map versions, sessions/runs, atomic save, restart/rollback checks |
 | E6 Integrated release | Shared; Boqing coordinates | Cross-workstream review | Clean build, complete demo, evidence, contribution record, final package |
+
+## Foundation delivered
+
+- E1: validated weighted model and immutable snapshots; seeded generation remains.
+- E2: BFS/Dijkstra, result/trace contracts, and model/search tests; DFS/A*, the
+  complete F1-F6 suite, independent production validator, and timing remain.
+- E3: one editable grid with final-route overlays; size controls and synchronized
+  animated dual playback remain.
+- E4: one `SwingWorker`, cooperative cancellation, and stale-session rejection;
+  the bounded service and preset batch work remain.
+- E5: existing JDBC dependency only; persistence is still unimplemented.
+- E6: build/run instructions and member handoffs; complete integration, GUI
+  acceptance evidence, and release checks remain.
+
+See the README for current contracts and the next increment for each owner.
 
 ## First integration gate
 
