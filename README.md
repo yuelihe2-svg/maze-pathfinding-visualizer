@@ -5,10 +5,14 @@ Dijkstra, and A* on editable weighted mazes.
 
 ## Current status
 
-This repository is the starting point for team development. It contains the
-latest supplied proposal, a Java 21 Maven build, package boundaries, and a
-starter entry point. The maze application and its acceptance tests are not
-implemented yet; no E1-E6 acceptance item is marked complete.
+E1 and E2 now have an implemented model/search core: validated weighted grids,
+immutable snapshots, seeded maze generation, BFS/DFS/Dijkstra/A*, deterministic
+replay data, cancellation, and independent route validation. The 120 automated
+tests cover F1-F6 and randomized maps. Team review of the shared contracts is
+still pending; E3-E6 application integration remains to be implemented.
+
+Start with the [E1/E2 integration guide](docs/e1-e2-handoff.md) and
+[validation evidence](docs/e1-e2-validation.md).
 
 The source of requirements is the [revised proposal](docs/proposal/Maze_Pathfinding_Visualizer_Proposal.pdf).
 The supplied PDF is preserved unchanged and is labelled "Revised December 8, 2026".
@@ -42,21 +46,22 @@ on first use; initial builds need internet access for dependencies.
 git clone https://github.com/yuelihe2-svg/maze-pathfinding-visualizer.git
 cd maze-pathfinding-visualizer
 ./mvnw clean verify
-java -jar target/maze-visualizer.jar
+java -jar target/maze-visualizer.jar --demo
 ```
 
 Windows PowerShell:
 
 ```powershell
 .\mvnw.cmd clean verify
-java -jar target\maze-visualizer.jar
+java -jar target\maze-visualizer.jar --demo
 ```
 
-The starter JAR currently prints a setup message and exits. GUI startup,
-first-run database initialization, and the database location will be added
-during implementation. Xerial SQLite JDBC is pinned to **3.54.1.0**, as specified
-in the proposal. JUnit is available for tests; application tests are still to be
-written. Import `pom.xml` into IntelliJ IDEA or Eclipse as a Maven project.
+The headless demo compares all four algorithms on three sample maps and checks
+each successful route independently. On the weighted sample, BFS reports 4
+moves/cost 16 while Dijkstra and A* report 6 moves/cost 6. Without `--demo`, the
+JAR prints usage. GUI startup and database initialization await E3-E5 integration.
+Xerial SQLite JDBC is pinned to **3.54.1.0**, as specified in the proposal.
+Import `pom.xml` into IntelliJ IDEA or Eclipse as a Maven project.
 
 ## Project layout
 
@@ -71,6 +76,7 @@ src/main/java/edu/nyu/cs6103/maze/
 src/test/       Automated tests and versioned fixtures
 docs/proposal/  Original revised proposal
 docs/backlog.md Workstreams and initial integration order
+docs/e1-e2-*    Integration contracts, algorithm explanations, validation evidence
 ```
 
 ## Team and workflow
@@ -101,5 +107,6 @@ settings. Record actual contributions and test results as work is completed.
 - [Xerial SQLite JDBC](https://github.com/xerial/sqlite-jdbc)
 - [Apache Maven Wrapper](https://maven.apache.org/tools/wrapper/)
 
-Application and algorithm implementations will be developed for this project.
-Document outside library use and reference material as the implementation grows.
+The model, generator, searches, and validator are project code using the Java
+standard library. JUnit Jupiter is used for tests; SQLite JDBC is reserved for
+E5. No external pathfinding library is used.

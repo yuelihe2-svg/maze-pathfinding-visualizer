@@ -1,7 +1,8 @@
-# Initial development backlog
+# Development backlog
 
 The [supplied proposal](proposal/Maze_Pathfinding_Visualizer_Proposal.pdf) defines
-the full scope and acceptance criteria. All work below starts as **not started**.
+the full scope and acceptance criteria. E1/E2 are implemented and locally tested;
+their shared contracts await team review. E3-E6 remain pending.
 This summary does not replace the PDF's E1.1-E6.3 and D1-D7 criteria.
 
 | EPIC | Lead | Reviewer | First deliverables |
@@ -17,9 +18,23 @@ This summary does not replace the PDF's E1.1-E6.3 and D1-D7 criteria.
 
 - [ ] Agree on `GridSnapshot`, cost semantics, `SearchResult`, and `SearchStep`.
 - [ ] Define run/cancel and save/load/history interfaces across workstreams.
-- [ ] Supply sample snapshots, traces, and independently checked expected answers.
+- [x] Supply sample snapshots, traces, and independently checked expected answers.
 - [ ] Agree on authoritative session-ID ownership and stale-callback handling.
 - [ ] Keep UI development possible using sample traces while services are built.
+
+## E1/E2 handoff — December 7, 2026
+
+- E1.1-E1.3: implemented; grid validation, immutable snapshots, seed/settings
+  reproduction, uniform/weighted samples, boundary cells, and coincident endpoints
+  have automated coverage.
+- E2.1-E2.3: implemented; four algorithms, independent path and minimum-cost
+  checks, F1-F6 fixtures, replay determinism, metrics-only mode, and cancellation
+  have automated coverage. The F6 GUI responsiveness check belongs to E3/E4.
+- [Integration contracts and samples](e1-e2-handoff.md) are ready for Huixi and
+  Boqing to review. Huixi's rotating review has not yet occurred.
+- [Validation evidence](e1-e2-validation.md): 120 tests passed locally. E4 worker
+  scheduling/session cancellation, E5 persistence, and E6 release evidence still
+  require their own implementations and tests.
 
 ## Planned checkpoints from the proposal
 
