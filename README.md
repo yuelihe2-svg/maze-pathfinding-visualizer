@@ -3,17 +3,13 @@
 CS6103 Section I, Fall 2026. A Java desktop project for comparing BFS, DFS,
 Dijkstra, and A* on editable weighted mazes.
 
-## Current status
+## Proposal
 
-This repository contains a runnable Java 21 / Swing foundation: an editable
-weighted grid, BFS and Dijkstra, final-route overlays, background search, and
-model/search tests. It establishes the first shared contracts; no complete
-E1-E6 EPIC is marked finished.
+The [project proposal](docs/proposal/Maze_Pathfinding_Visualizer_Proposal.pdf)
+outlines the planned scope, architecture, team responsibilities, milestones,
+and acceptance criteria.
 
-The source of requirements is the [revised proposal](docs/proposal/Maze_Pathfinding_Visualizer_Proposal.pdf).
-The supplied PDF is preserved unchanged and is labelled "Revised December 8, 2026".
-
-## Required functionality
+### Planned scope
 
 - Weighted editor and seeded generation on grids up to 51 x 51. Terrain costs
   are 1, 3, and 5; movement is north/east/south/west and charges the cell entered,
@@ -39,7 +35,7 @@ The compiler targets Java 21. The Maven Wrapper downloads pinned Maven 3.10.2
 on first use; initial builds need internet access for dependencies.
 
 ```bash
-git clone https://github.com/yuelihe2-svg/maze-pathfinding-visualizer.git
+git clone --branch dev https://github.com/yuelihe2-svg/maze-pathfinding-visualizer.git
 cd maze-pathfinding-visualizer
 ./mvnw clean verify
 java -jar target/maze-visualizer.jar
@@ -98,7 +94,7 @@ src/main/java/edu/nyu/cs6103/maze/
   execution/    Workers, cancellation, sessions, and preset batches
   persistence/  SQLite schema, repositories, and transactions
 src/test/       Automated tests and versioned fixtures
-docs/proposal/  Original revised proposal
+docs/proposal/  Project proposal
 docs/backlog.md Workstreams and initial integration order
 ```
 
@@ -138,11 +134,16 @@ for agreement on service and persistence APIs.
 | Huixi Cao | [April-48](https://github.com/April-48) | E3 editor and synchronized playback |
 | Boqing Xin | [jay-den-21](https://github.com/jay-den-21) | E4 execution; E5 persistence; E6 release coordination |
 
-E6 integration and release are shared. Use a feature branch such as
-`feat/e1-grid-model`, make focused commits, and open a pull request into `main`.
-Include the affected EPIC, validation performed, and remaining limitations.
-Request the rotating reviewer identified in the proposal. This is a working
-agreement; branch protection is not configured by this initial setup.
+E6 integration and release are shared. The two long-lived branches are:
+
+- `dev`: integration branch for ongoing development. Create feature branches
+  from `dev` (for example, `feat/e1-grid-model`) and open pull requests into `dev`.
+- `prod`: release branch. Promote verified changes through a pull request
+  from `dev` into `prod`.
+
+Make focused commits. In each pull request, include the affected EPIC,
+validation performed, and remaining limitations. Request the rotating reviewer
+identified in the proposal.
 
 Agree on `GridSnapshot`, `SearchResult`, `SearchStep`, and the run/cancel and
 save/load APIs before implementing dependent modules. Changes to shared
