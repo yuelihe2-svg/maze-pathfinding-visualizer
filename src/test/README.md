@@ -1,4 +1,4 @@
-# E1/E2 automated tests
+# Automated tests
 
 Run `./mvnw clean verify` (PowerShell: `.\mvnw.cmd clean verify`) from the repo
 root. JUnit Jupiter tests are under `java/edu/nyu/cs6103/maze/`; versioned fixtures
@@ -17,12 +17,21 @@ are under `resources/fixtures/v1/`.
   on F1-F6, legacy cancellation, and shared replay/correctness assertions.
 - `GridPanelIntegrationTest`: headless EDT smoke test for all four algorithms'
   overlays, editor painting, tooltips, and maximum-size map replacement.
+- `ExperimentServiceTest`: bounded search concurrency, cancellation, queued and
+  late callback rejection, comparison outcomes, and metrics-only preset batches.
+- `ComparisonRepositoryTest`: exact file-backed reload, append-only history,
+  map versions, all outcomes, foreign keys, and transaction rollback.
+- `HistoryServiceTest`: database work off the EDT, bounded queue rejection,
+  graceful close, and exceptional completions.
+- `BatchTableModelTest`: zero-valued successful metrics versus absent metrics
+  for pending, cancelled, and unreachable rows.
 
 `Fixtures.oracle` uses Bellman-Ford-style repeated edge relaxation, without the
 production search engine, neighbor helper, queue, or heuristic. It independently
 checks known minimum answers and random maps. `PathValidator` separately checks
 every successful route. Algorithm agreement alone is not the correctness oracle.
 
-See [expected answers and local results](../../docs/e1-e2-validation.md).
-Concurrency, persistence, GUI controls, and full release tests belong to E3-E6
-and are not covered by this test suite.
+See [E1/E2 expected answers and local results](../../docs/e1-e2-validation.md)
+and [E4/E5 validation evidence](../../docs/e4-e5-handoff.md#validation-evidence-and-remaining-integration).
+The suite has 183 tests. Full dual-panel/history GUI acceptance and release
+checks remain part of E3/E6.

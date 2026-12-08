@@ -1,10 +1,11 @@
 package edu.nyu.cs6103.maze.ui;
 
 import edu.nyu.cs6103.maze.demo.DemoMaps;
+import edu.nyu.cs6103.maze.execution.ExperimentService;
+import edu.nyu.cs6103.maze.execution.SessionUpdate;
 import edu.nyu.cs6103.maze.model.Cell;
 import edu.nyu.cs6103.maze.model.GridModel;
 import edu.nyu.cs6103.maze.search.Algorithm;
-import edu.nyu.cs6103.maze.search.SearchAlgorithm;
 import edu.nyu.cs6103.maze.search.SearchOutcome;
 import edu.nyu.cs6103.maze.search.SearchResult;
 import java.awt.BorderLayout;
@@ -15,19 +16,19 @@ import java.awt.Font;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.List;
-import java.util.concurrent.CancellationException;
-import java.util.concurrent.ExecutionException;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.SwingWorker;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
 
-/** Small working UI; E3 playback and E4 execution services can build on these contracts. */
+/** Single-panel editor using E4 sessions; synchronized dual playback remains E3 work. */
 public final class MazeFrame extends JFrame {
     private enum Brush {
         WALL("Wall"), PLAIN("Plain (1)"), GRASS("Grass (3)"), MUD("Mud (5)"), START("Move start"), GOAL("Move goal");
@@ -36,16 +37,18 @@ public final class MazeFrame extends JFrame {
         @Override public String toString() { return label; }
     }
 
-    private final List<SearchAlgorithm> algorithms = List.of(Algorithm.values());
-    private final JComboBox<String> algorithmChoice = new JComboBox<>(algorithms.stream().map(SearchAlgorithm::name).toArray(String[]::new));
+    private final List<Algorithm> algorithms = List.of(Algorithm.values());
+    private final JComboBox<String> algorithmChoice = new JComboBox<>(algorithms.stream().map(Algorithm::name).toArray(String[]::new));
     private final JComboBox<Brush> brushChoice = new JComboBox<>(Brush.values());
     private final JButton runButton = new JButton("Run search");
     private final JButton cancelButton = new JButton("Cancel");
+    private final JButton batchButton = new JButton("Preset batch");
+    private final JButton demoButton = new JButton("Reset demo");
+    private final JButton clearButton = new JButton("Clear grid");
     private final JLabel status = new JLabel("Demo ready. Run BFS, then Dijkstra, to compare moves and cost.");
     private GridModel model = DemoMaps.weightedDetour();
     private final GridPanel gridPanel = new GridPanel(model, this::paintCell);
-    private SwingWorker<SearchResult, Void> worker;
-    private long sessionId;
+    private final ExperimentService execution = new ExperimentService();
 
     public MazeFrame() {
         super("Maze Pathfinding Visualizer - Starter");
@@ -69,8 +72,7 @@ public final class MazeFrame extends JFrame {
         controls.add(algorithmChoice);
         controls.add(runButton);
         controls.add(cancelButton);
-        var demoButton = new JButton("Reset demo");
-        var clearButton = new JButton("Clear grid");
+        controls.add(batchButton);
         controls.add(demoButton);
         controls.add(clearButton);
         controls.setAlignmentX(LEFT_ALIGNMENT);
@@ -95,12 +97,14 @@ public final class MazeFrame extends JFrame {
         setContentPane(root);
 
         runButton.addActionListener(event -> runSearch());
-        cancelButton.addActionListener(event -> clearSearch("Search cancelled."));
+        cancelButton.addActionListener(event -> execution.cancel());
+        batchButton.addActionListener(event -> runBatch());
         algorithmChoice.addActionListener(event -> clearSearch("Algorithm changed. Press Run search."));
         demoButton.addActionListener(event -> replaceMap(DemoMaps.weightedDetour(), "Weighted demo restored."));
         clearButton.addActionListener(event -> replaceMap(new GridModel(9, 15), "Empty grid ready."));
         addWindowListener(new WindowAdapter() {
-            @Override public void windowClosing(WindowEvent event) { clearSearch("Closed."); }
+            @Override public void windowClosing(WindowEvent event) { execution.close(); }
+            @Override public void windowClosed(WindowEvent event) { execution.close(); }
         });
         setBusy(false);
         pack();
@@ -110,6 +114,7 @@ public final class MazeFrame extends JFrame {
     }
 
     private void paintCell(Cell cell) {
+        if (batchRunning()) { status.setText("Cancel the preset batch before editing the map."); return; }
         Brush brush = (Brush) brushChoice.getSelectedItem();
         if (brush == null) return;
         try {
@@ -135,15 +140,22 @@ public final class MazeFrame extends JFrame {
 
     private void setBusy(boolean busy) {
         runButton.setEnabled(!busy);
+        batchButton.setEnabled(!busy);
         cancelButton.setEnabled(busy);
         algorithmChoice.setEnabled(!busy);
+        boolean batch = batchRunning();
+        brushChoice.setEnabled(!batch);
+        demoButton.setEnabled(!batch);
+        clearButton.setEnabled(!batch);
     }
 
-    /** Increment before cancellation: a late done() callback cannot repaint a newer map. */
+    private boolean batchRunning() {
+        return execution.current().filter(update -> update.mode() == SessionUpdate.Mode.BATCH && !update.finished()).isPresent();
+    }
+
+    /** Invalidate even finished work whose callback has not yet reached the EDT. */
     private void clearSearch(String message) {
-        sessionId++;
-        if (worker != null) worker.cancel(true);
-        worker = null;
+        execution.invalidate();
         gridPanel.clearResult();
         setBusy(false);
         status.setText(message);
@@ -151,40 +163,60 @@ public final class MazeFrame extends JFrame {
 
     private void runSearch() {
         clearSearch("Computing...");
-        long activeSession = sessionId;
-        var snapshot = model.snapshot();
-        SearchAlgorithm algorithm = algorithms.get(algorithmChoice.getSelectedIndex());
-        setBusy(true);
-        worker = new SwingWorker<>() {
-            @Override protected SearchResult doInBackground() {
-                return algorithm.search(snapshot, true, this::isCancelled);
-            }
-
-            @Override protected void done() {
-                if (activeSession != sessionId) return;
-                worker = null;
+        Algorithm algorithm = algorithms.get(algorithmChoice.getSelectedIndex());
+        try {
+            execution.startSearch(model.snapshot(), algorithm, update -> {
+                if (!update.finished()) { return; }
                 setBusy(false);
-                try {
-                    SearchResult result = get();
-                    gridPanel.showResult(result);
-                    if (result.outcome() == SearchOutcome.FOUND) {
-                        status.setText(algorithm.name() + " | " + result.pathLength().orElseThrow()
-                                + " moves | cost " + result.pathCost().orElseThrow()
-                                + " | " + result.exploredCells() + " explored cells");
-                    } else {
-                        status.setText(algorithm.name() + " | " + result.outcome()
-                                + " | " + result.exploredCells() + " explored cells");
-                    }
-                } catch (CancellationException exception) {
-                    status.setText("Search cancelled.");
-                } catch (InterruptedException exception) {
-                    Thread.currentThread().interrupt();
-                    status.setText("Search interrupted.");
-                } catch (ExecutionException exception) {
-                    status.setText("Search failed: " + exception.getCause().getMessage());
+                SearchResult result = update.runs().getFirst().result().orElseThrow();
+                gridPanel.showResult(result);
+                if (result.outcome() == SearchOutcome.FOUND) {
+                    status.setText(algorithm.name() + " | " + result.pathLength().orElseThrow()
+                            + " moves | cost " + result.pathCost().orElseThrow()
+                            + " | " + result.exploredCells() + " explored cells");
+                } else {
+                    status.setText(algorithm.name() + " | " + result.outcome()
+                            + (result.errorMessage() == null ? "" : ": " + result.errorMessage()));
                 }
-            }
-        };
-        worker.execute();
+            });
+            setBusy(true);
+        } catch (IllegalStateException failure) { setBusy(false); status.setText(failure.getMessage()); }
+    }
+
+    private void runBatch() {
+        clearSearch("Running preset batch...");
+        var tableModel = new BatchTableModel();
+        var table = new JTable(tableModel);
+        table.getColumnModel().getColumn(0).setPreferredWidth(230);
+        table.getTableHeader().setReorderingAllowed(false);
+        var dialog = new JDialog(this, "Preset batch results", false);
+        var message = new JLabel("Running all four algorithms on each preset map...");
+        var panel = new JPanel(new BorderLayout(8, 8));
+        panel.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+        panel.add(message, BorderLayout.NORTH);
+        panel.add(new JScrollPane(table), BorderLayout.CENTER);
+        panel.add(new JLabel("Session-only results. Timing excludes playback and database work."), BorderLayout.SOUTH);
+        dialog.setContentPane(panel);
+        dialog.setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        try {
+            long id = execution.startPresetBatch(update -> {
+                tableModel.update(update);
+                setBusy(!update.finished());
+                String text = (update.cancelled() ? "Batch cancelled" : update.finished() ? "Batch complete" : "Batch running")
+                        + " | " + update.completedCount() + "/" + update.runs().size() + " completed rows";
+                message.setText(text); status.setText(text);
+            });
+            dialog.addWindowListener(new WindowAdapter() {
+                @Override public void windowClosing(WindowEvent event) {
+                    if (execution.current().filter(update -> update.sessionId() == id).isPresent()) { execution.cancel(); }
+                }
+            });
+            setBusy(true);
+            dialog.setSize(820, 390);
+            dialog.setLocationRelativeTo(this);
+            dialog.setVisible(true);
+        } catch (IllegalStateException failure) {
+            dialog.dispose(); setBusy(false); status.setText(failure.getMessage());
+        }
     }
 }

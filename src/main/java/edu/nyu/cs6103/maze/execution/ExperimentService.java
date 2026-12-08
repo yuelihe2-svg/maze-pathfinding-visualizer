@@ -1,0 +1,215 @@
+package edu.nyu.cs6103.maze.execution;
+
+import edu.nyu.cs6103.maze.model.GridSnapshot;
+import edu.nyu.cs6103.maze.model.SampleMaps;
+import edu.nyu.cs6103.maze.search.Algorithm;
+import edu.nyu.cs6103.maze.search.SearchOptions;
+import edu.nyu.cs6103.maze.search.SearchOutcome;
+import edu.nyu.cs6103.maze.search.SearchResult;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import javax.swing.SwingUtilities;
+
+/** Owns search concurrency and session validity. No search executes on the caller/EDT. */
+public final class ExperimentService implements AutoCloseable {
+    public static final int MAX_SEARCH_WORKERS = 2;
+    public static final int QUEUE_CAPACITY = 16;
+
+    @FunctionalInterface
+    interface SearchRunner {
+        SearchResult search(Algorithm algorithm, GridSnapshot snapshot, SearchOptions options);
+    }
+
+    private static final class Session {
+        final long id;
+        final SessionUpdate.Mode mode;
+        final Instant startedAt = Instant.now();
+        final List<SessionUpdate.Run> runs;
+        final List<FutureTask<Void>> tasks = new ArrayList<>();
+        final AtomicBoolean cancelled = new AtomicBoolean();
+        final Consumer<SessionUpdate> listener;
+        long revision;
+
+        Session(long id, SessionUpdate.Mode mode, List<SessionUpdate.Run> runs, Consumer<SessionUpdate> listener) {
+            this.id = id;
+            this.mode = mode;
+            this.runs = new ArrayList<>(runs);
+            this.listener = listener;
+        }
+
+        SessionUpdate snapshot() { return new SessionUpdate(id, mode, startedAt, runs, cancelled.get()); }
+    }
+
+    private final ThreadPoolExecutor workers;
+    private final Executor callbacks;
+    private final SearchRunner runner;
+    private Session current;
+    private long nextSessionId;
+    private boolean closed;
+
+    /** Callbacks are delivered on the EDT and checked for staleness there. */
+    public ExperimentService() { this(SwingUtilities::invokeLater); }
+
+    public ExperimentService(Executor callbacks) {
+        this(callbacks, (algorithm, map, options) -> algorithm.search(map, options));
+    }
+
+    ExperimentService(Executor callbacks, SearchRunner runner) {
+        this.callbacks = Objects.requireNonNull(callbacks, "callbacks");
+        this.runner = Objects.requireNonNull(runner, "runner");
+        AtomicInteger number = new AtomicInteger();
+        workers = new ThreadPoolExecutor(MAX_SEARCH_WORKERS, MAX_SEARCH_WORKERS, 0, TimeUnit.MILLISECONDS,
+                new ArrayBlockingQueue<>(QUEUE_CAPACITY), task -> {
+                    Thread thread = new Thread(task, "maze-search-" + number.incrementAndGet());
+                    thread.setDaemon(true);
+                    return thread;
+                }, new ThreadPoolExecutor.AbortPolicy());
+    }
+
+    public long startSearch(GridSnapshot map, Algorithm algorithm, Consumer<SessionUpdate> listener) {
+        return start(SessionUpdate.Mode.SINGLE, List.of(pending("interactive", map, algorithm)), listener);
+    }
+
+    public long startComparison(GridSnapshot map, Algorithm left, Algorithm right,
+                                Consumer<SessionUpdate> listener) {
+        if (left == right) { throw new IllegalArgumentException("Choose two distinct algorithms"); }
+        return start(SessionUpdate.Mode.COMPARISON,
+                List.of(pending("interactive", map, left), pending("interactive", map, right)), listener);
+    }
+
+    public long startPresetBatch(Consumer<SessionUpdate> listener) {
+        List<SessionUpdate.Run> runs = new ArrayList<>();
+        for (SampleMaps.Sample sample : SampleMaps.presets()) {
+            for (Algorithm algorithm : Algorithm.values()) {
+                runs.add(pending(sample.id(), sample.snapshot(), algorithm));
+            }
+        }
+        return start(SessionUpdate.Mode.BATCH, runs, listener);
+    }
+
+    private static SessionUpdate.Run pending(String mapId, GridSnapshot map, Algorithm algorithm) {
+        return new SessionUpdate.Run(mapId, map, algorithm, Optional.empty());
+    }
+
+    private synchronized long start(SessionUpdate.Mode mode, List<SessionUpdate.Run> runs,
+                                    Consumer<SessionUpdate> listener) {
+        Objects.requireNonNull(listener, "listener");
+        if (closed) { throw new IllegalStateException("Execution service is closed"); }
+        if (isBusy() && (mode == SessionUpdate.Mode.BATCH || current.mode == SessionUpdate.Mode.BATCH)) {
+            throw new IllegalStateException("Another session is running. Cancel it before starting a batch or search.");
+        }
+        Session previous = current;
+        Session session = new Session(++nextSessionId, mode, runs, listener);
+        current = session; // Invalidate old callbacks before interrupting their work.
+        if (previous != null) { cancelTasks(previous); }
+        for (int index = 0; index < runs.size(); index++) {
+            int row = index;
+            SessionUpdate.Run input = runs.get(index);
+            session.tasks.add(new FutureTask<>(() -> { execute(session, row, input); return null; }));
+        }
+        publish(session);
+        for (int index = 0; index < session.tasks.size(); index++) {
+            if (current != session || session.cancelled.get() || closed) { break; }
+            try {
+                workers.execute(session.tasks.get(index));
+            } catch (RejectedExecutionException rejected) {
+                finish(session, index, SearchResult.error(runs.get(index).algorithm(),
+                        "Search queue is full; cancel existing work and try again."));
+            }
+        }
+        return session.id;
+    }
+
+    private void execute(Session session, int index, SessionUpdate.Run run) {
+        SearchResult result;
+        try {
+            result = Objects.requireNonNull(runner.search(run.algorithm(), run.snapshot(),
+                    new SearchOptions(session.mode != SessionUpdate.Mode.BATCH, session.cancelled::get)), "search result");
+            if (result.algorithm() != run.algorithm()) {
+                throw new IllegalStateException("Search returned the wrong algorithm");
+            }
+        } catch (RuntimeException failure) {
+            String message = failure.getMessage();
+            result = SearchResult.error(run.algorithm(), message == null || message.isBlank()
+                    ? failure.getClass().getSimpleName() : message);
+        }
+        finish(session, index, result);
+    }
+
+    private synchronized void finish(Session session, int index, SearchResult result) {
+        if (closed || current != session || session.cancelled.get()) { return; }
+        SessionUpdate.Run run = session.runs.get(index);
+        session.runs.set(index, new SessionUpdate.Run(run.mapId(), run.snapshot(), run.algorithm(), Optional.of(result)));
+        publish(session);
+    }
+
+    /** Coalesce progress and reject stale results/errors at delivery time, including queued EDT callbacks. */
+    private void publish(Session session) {
+        long revision = ++session.revision;
+        SessionUpdate update = session.snapshot();
+        callbacks.execute(() -> {
+            synchronized (ExperimentService.this) {
+                if (!closed && current == session && session.revision == revision) {
+                    session.listener.accept(update);
+                }
+            }
+        });
+    }
+
+    public synchronized boolean isBusy() { return current != null && !current.snapshot().finished(); }
+
+    public synchronized Optional<SessionUpdate> current() {
+        return current == null ? Optional.empty() : Optional.of(current.snapshot());
+    }
+
+    /** Edit/load/reset invalidates even a finished result still waiting in the EDT queue. */
+    public synchronized void invalidate() {
+        Session previous = current;
+        current = null;
+        nextSessionId++;
+        if (previous != null) { cancelTasks(previous); }
+    }
+
+    /** Retains completed batch rows; every unfinished row becomes CANCELLED immediately. */
+    public synchronized void cancel() {
+        if (current == null || !isBusy() || closed) { return; }
+        cancelTasks(current);
+        for (int index = 0; index < current.runs.size(); index++) {
+            SessionUpdate.Run run = current.runs.get(index);
+            if (run.result().isEmpty()) {
+                SearchResult result = new SearchResult(run.algorithm(), SearchOutcome.CANCELLED,
+                        List.of(), OptionalInt.empty(), 0, List.of(), 0, null);
+                current.runs.set(index, new SessionUpdate.Run(run.mapId(), run.snapshot(), run.algorithm(), Optional.of(result)));
+            }
+        }
+        publish(current);
+    }
+
+    private void cancelTasks(Session session) {
+        session.cancelled.set(true);
+        for (FutureTask<Void> task : session.tasks) {
+            task.cancel(true);
+            workers.remove(task);
+        }
+    }
+
+    @Override public synchronized void close() {
+        if (closed) { return; }
+        closed = true;
+        if (current != null) { cancelTasks(current); }
+        workers.shutdownNow();
+    }
+}

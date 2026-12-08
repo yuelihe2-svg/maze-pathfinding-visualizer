@@ -8,6 +8,7 @@ Dijkstra, and A* on editable weighted mazes.
 - [Latest proposal](docs/proposal/Maze_Pathfinding_Visualizer_Proposal.pdf): scope, ownership, milestones, and acceptance criteria.
 - [E1/E2 API guide](docs/e1-e2-handoff.md): model, generation, search, replay, and integration contracts.
 - [E1/E2 中文接入指南](docs/e1-e2-quickstart.md): runnable example and E3/E4/E5 integration checklist.
+- [E4/E5 integration guide](docs/e4-e5-handoff.md): bounded workers, cancellation, preset batches, and transactional SQLite history.
 - [Validation evidence](docs/e1-e2-validation.md): fixtures F1-F6, independent correctness checks, and measured optimization results.
 - [Backlog](docs/backlog.md): workstreams and integration order.
 
@@ -39,6 +40,17 @@ Tests run headlessly; the desktop app needs a display. For a headless preset dem
 java -jar target/maze-visualizer.jar --demo
 ```
 
+For the packaged comparison/save/reopen/rerun/batch demonstration, choose a local
+database path (the directory and schema are created on first use):
+
+```sh
+java -jar target/maze-visualizer.jar --experiments-demo data/experiments.db
+```
+
+This appends two comparison records and runs a 12-row session-only batch. Reusing
+the database retains previous history. Desktop save/load/history controls are
+part of the remaining E3 integration; the persistence APIs are ready to use.
+
 The CI workflow builds, tests, and runs that packaged demo on Java 21 and 25 for
 PRs into `dev`/`prod` and pushes to those branches. It does not deploy releases
 or change branch-protection settings.
@@ -51,25 +63,30 @@ or change branch-protection settings.
 4. Run again to see the route and explored cells. **Reset demo** restores the
    example; **Clear grid** creates an empty map. Edits cancel work and clear
    results; session IDs reject old callbacks.
+5. **Preset batch** opens a table for all four algorithms on three fixed maps.
+   Cancel preserves finished rows and marks unfinished rows cancelled. Editing
+   and interactive searches stay disabled while the batch is running.
 
 The current editor is a 9 × 15 single-panel view of completed searches.
 The model supports 1–51 rows/columns, immutable snapshots, and seeded generation
 through the Java API. Moves are NESW and charge the entered cell, excluding start.
 BFS minimizes moves; Dijkstra/A* minimize cost; DFS promises a valid route.
 All algorithms support deterministic replay steps, metrics-only execution, and
-cancellation. The suite has **158 tests**, including independent path and optimum
+cancellation. The suite has **183 tests**, including independent path and optimum
 checks; see the linked validation evidence for limits.
 
 | Owner | GitHub | Completed / remaining work |
 | --- | --- | --- |
 | Yueli He (`yh6415`) | [yuelihe2-svg](https://github.com/yuelihe2-svg) | E1/E2 implemented and tested; shared-contract review and integration remain. |
 | Huixi Cao (`hc4839`) | [April-48](https://github.com/April-48) | E3: size/generator controls and synchronized dual-panel Play/Pause/Step/Speed/Reset. |
-| Boqing Xin (`bx2229`) | [jay-den-21](https://github.com/jay-den-21) | E4/E5: bounded two-worker execution, preset batches, transactional SQLite save/reload/history. |
+| Boqing Xin (`bx2229`) | [jay-den-21](https://github.com/jay-den-21) | E4/E5 implemented and tested: bounded execution, preset batches, transactional SQLite save/reload/history; E3 consuming-UI integration and peer review remain. |
 | All; Boqing coordinates | — | E6: full-system acceptance, manual GUI checks, clean-checkout setup, and release demo. |
 
-SQLite JDBC **3.54.1.0** is bundled; database initialization and history are not
-implemented. Saved comparisons must retain weighted map versions and both results
-atomically; traces stay in memory. CSV export and custom batch sets are optional.
+SQLite JDBC **3.54.1.0** is bundled. `HistoryService` initializes and accesses the
+database on a bounded background worker. Each save atomically records an immutable
+map version, a comparison session, and both results. Reload restores exact maps,
+paths, metrics, timestamps, and stored versions; traces stay in memory. CSV export
+and custom batch sets are optional.
 
 ## Layout and contracts
 
