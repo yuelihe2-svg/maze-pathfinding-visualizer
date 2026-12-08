@@ -7,6 +7,7 @@ Dijkstra, and A* on editable weighted mazes.
 
 - [Latest proposal](docs/proposal/Maze_Pathfinding_Visualizer_Proposal.pdf): scope, ownership, milestones, and acceptance criteria.
 - [E1/E2 API guide](docs/e1-e2-handoff.md): model, generation, search, replay, and integration contracts.
+- [E1/E2 中文接入指南](docs/e1-e2-quickstart.md): runnable example and E3/E4/E5 integration checklist.
 - [Validation evidence](docs/e1-e2-validation.md): fixtures F1-F6, independent correctness checks, and measured optimization results.
 - [Backlog](docs/backlog.md): workstreams and integration order.
 
