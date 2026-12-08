@@ -241,7 +241,7 @@ class SearchAlgorithmsTest {
         assertTrue(result.pathCost().isEmpty());
     }
 
-    private static void assertDeterministicEquals(SearchResult expected, SearchResult actual) {
+    static void assertDeterministicEquals(SearchResult expected, SearchResult actual) {
         assertEquals(expected.algorithm(), actual.algorithm());
         assertEquals(expected.outcome(), actual.outcome());
         assertEquals(expected.path(), actual.path());
@@ -250,7 +250,7 @@ class SearchAlgorithmsTest {
         assertEquals(expected.exploredCells(), actual.exploredCells());
     }
 
-    private static void verifyReplay(GridSnapshot grid, SearchResult result) {
+    static void verifyReplay(GridSnapshot grid, SearchResult result) {
         Set<Cell> frontier = new HashSet<>(List.of(grid.start()));
         Set<Cell> processed = new HashSet<>();
         Map<Cell, Integer> costs = new HashMap<>(), lengths = new HashMap<>();
@@ -268,6 +268,9 @@ class SearchAlgorithmsTest {
                 assertTrue(frontier.add(added), "A cheaper priority-queue entry is not a new frontier cell");
             }
             for (DistanceUpdate update : step.distanceUpdates()) {
+                assertTrue(grid.isOpen(update.cell()));
+                assertEquals(1, Math.abs(step.processed().row() - update.cell().row())
+                        + Math.abs(step.processed().column() - update.cell().column()));
                 assertTrue(frontier.contains(update.cell()));
                 assertEquals(step.processed(), update.predecessor());
                 assertEquals(costs.get(update.predecessor()) + grid.terrainCost(update.cell()), update.pathCost());
