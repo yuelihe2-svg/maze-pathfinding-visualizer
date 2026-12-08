@@ -5,6 +5,12 @@ Huixi's review and agreement from the dependent owners are still pending.
 The unchanged [proposal](proposal/Maze_Pathfinding_Visualizer_Proposal.pdf)
 remains the source of requirements.
 
+Start with the [Chinese integration quickstart](e1-e2-quickstart.md) and
+[runnable example](../examples/E1E2Quickstart.java) for generation/editing, a shared
+comparison snapshot, synchronized replay cursors, cancellation, metrics-only
+searches, and lossless map restoration. The example runs in CI on Java 21/25;
+it demonstrates contracts without implementing the team's UI/service/database.
+
 ## Grid and generation
 
 All coordinates are zero-based `Cell(row, column)`. Dimensions are 1-51 in each
