@@ -76,11 +76,21 @@ BFS minimizes moves, while Dijkstra minimizes entered-cell cost. The starting
 cell is free and entering the goal is charged. Editing the map cancels the current
 search and clears old results. A session ID rejects callbacks from older runs.
 
-The current view shows a completed search in a single panel. **Still to build:**
-DFS, A*, seeded maze/terrain generation, grid-size controls, animated and
-synchronized side-by-side playback, a bounded execution service and preset
-batches, SQLite save/reload, benchmark timing, and final release checks. CSV
-export remains optional.
+The current view shows a completed search in a single panel and now offers all
+four algorithms. E1/E2 add seeded generation (Java API), an independent path
+validator, F1-F6 fixtures, deterministic traces, cancellation, and search timing.
+The integrated suite has 145 automated tests. See the
+[handoff guide](docs/e1-e2-handoff.md) and [validation evidence](docs/e1-e2-validation.md).
+
+For a headless comparison of three smaller presets, run:
+
+```sh
+java -jar target/maze-visualizer.jar --demo
+```
+
+**Still to build:** grid-size/generator controls, animated and synchronized
+side-by-side playback, a bounded execution service and preset batches, SQLite
+save/reload, and final release checks. CSV export remains optional.
 
 ## Project layout
 
@@ -98,33 +108,21 @@ docs/proposal/  Project proposal
 docs/backlog.md Workstreams and initial integration order
 ```
 
-## Shared contracts in the starter
+## Shared contracts
 
-- Coordinates are zero-based `(row, column)`. Neighbors are visited north,
-  east, south, west. `0` is a wall; open costs are `1`, `3`, or `5`. Endpoints
-  must be open and may coincide.
-- Only the Swing event dispatch thread owns mutable `GridModel` state.
-  `GridSnapshot` deep-copies the map. Search uses invocation-local state and
-  never modifies the snapshot or Swing components.
-- `SearchAlgorithm.search(snapshot, recordTrace, cancellationRequested)`
-  supports cancellation through the callback or thread interruption. Disabling
-  traces preserves the outcome, path, cost, and explored-cell count.
-- Found paths include both endpoints; length is `path.size() - 1`. `NO_PATH`
-  and `CANCELLED` have no path or cost, rather than a misleading cost of zero.
-  `ERROR` is reserved for the future execution service; unexpected exceptions
-  currently reach the UI's error message.
-- One `SearchStep` contains one processed cell and its frontier insertions/cost
-  updates. `FrontierUpdate.pathCost` is accumulated terrain cost, not queue
-  priority. Playback can seed the frontier with the start cell, remove each
-  step's `current`, then apply the updates. The final route is in `SearchResult`.
-- `exploredCells` counts processed cells, including the goal when reached,
-  excluding stale priority-queue entries. Dijkstra breaks equal-cost ties by
-  insertion order. Repeated runs produce the same result and trace.
-- Timing is outside `SearchResult`. The future execution service should measure
-  search time separately from animation, queueing, and database work.
+The [E1/E2 integration guide](docs/e1-e2-handoff.md) documents the complete API.
+Coordinates and neighbor order remain zero-based and NESW. Walls and costs are
+stored separately; `costAt`/`setCost` and the matrix snapshot constructor preserve
+the starter's `0 = wall` input/view convention. Use separate wall/cost arrays to
+persist terrain underneath walls. A new empty model defaults to opposite-corner
+endpoints; `DemoMaps` explicitly positions the starter example's endpoints.
 
-These are an initial implementation for the team to review, not a substitute
-for agreement on service and persistence APIs.
+Workers consume immutable snapshots. The original three-argument `search` call
+remains supported through `SearchOptions`; `BfsSearch`/`DijkstraSearch` delegate
+to the E2 engine. Results use `SearchOutcome`, `SearchStep.processed()`,
+`frontierAdded()`, and `distanceUpdates()`. `elapsedNanos()` measures search time;
+exclude it when comparing deterministic results. The UI consumes this unified
+contract, while playback/service/persistence integration still requires team review.
 
 ## Team and workflow
 
@@ -145,6 +143,15 @@ Make focused commits. In each pull request, include the affected EPIC,
 validation performed, and remaining limitations. Request the rotating reviewer
 identified in the proposal.
 
+`dev` and `prod` have saved protection configurations requiring a PR, one
+approval, dismissal of stale approvals, resolved review conversations, and no
+administrator bypass, force pushes, or deletions. **GitHub currently marks both
+rules Not enforced because of this private repository's plan.** Until an
+eligible plan is enabled, these requirements are a team convention rather than
+a server-enforced restriction. The settings were verified on December 7, 2026.
+There are no required CI checks configured yet. Use `main` only as the retained
+legacy branch; new feature PRs target `dev`, and release PRs go from `dev` to `prod`.
+
 Agree on `GridSnapshot`, `SearchResult`, `SearchStep`, and the run/cancel and
 save/load APIs before implementing dependent modules. Changes to shared
 contracts should be reviewed by all affected owners.
@@ -156,7 +163,7 @@ settings. Record actual contributions and test results as work is completed.
 
 | Owner | Next increment | Acceptance check |
 | --- | --- | --- |
-| Yueli He (`yh6415`), E1/E2 | Add seeded generation, DFS, and A* through `SearchAlgorithm`. | Same seed/config reproduces the map; generation meets the proposal's connectivity rules; A* matches independently checked weighted optima and Dijkstra; every returned path is legal. |
+| Yueli He (`yh6415`), E1/E2 | Implemented and tested; review contracts and integrate with E3-E5. | 145 integrated tests cover F1-F6, independent weighted optima, generation, snapshot isolation, starter adapters, traces, and cancellation. |
 | Huixi Cao (`hc4839`), E3 | Add size controls and two panels sharing one snapshot and Swing timer, with Play/Pause/Step/Speed/Reset. | Each tick advances one processing step per active panel; a finished panel stays fixed; pause/step/reset stay synchronized; edits invalidate both sessions. |
 | Boqing Xin (`bx2229`), E4/E5 | Extract the initial worker lifecycle into the bounded service, then add preset batches and transactional history. | Rapid edit/reset cannot display stale results; batches stay off the UI thread; reload restores the exact saved map/settings/results; a failed save leaves no partial comparison. |
 | All three; Boqing coordinates, E6 | Integrate increments with tests, demo evidence, and setup instructions. | A clean checkout builds and tests; demonstrate all four algorithms, weighted maps, dual playback, cancellation, restart/history, and preset batches against D1-D7. |

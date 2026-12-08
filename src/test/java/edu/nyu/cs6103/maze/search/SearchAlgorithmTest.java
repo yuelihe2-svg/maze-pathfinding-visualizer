@@ -56,7 +56,7 @@ class SearchAlgorithmTest {
         var grid = new GridSnapshot(new int[][] {{1, 0, 1}}, new Cell(0, 0), new Cell(0, 2));
         var result = algorithm.search(grid, true, () -> false);
 
-        assertEquals(SearchResult.Outcome.NO_PATH, result.outcome());
+        assertEquals(SearchOutcome.NO_PATH, result.outcome());
         assertTrue(result.path().isEmpty());
         assertTrue(result.pathLength().isEmpty());
         assertTrue(result.pathCost().isEmpty());
@@ -96,7 +96,11 @@ class SearchAlgorithmTest {
         var repeated = algorithm.search(grid, true, () -> false);
         var metricsOnly = algorithm.search(grid, false, () -> false);
 
-        assertEquals(first, repeated);
+        assertEquals(first.outcome(), repeated.outcome());
+        assertEquals(first.path(), repeated.path());
+        assertEquals(first.pathCost(), repeated.pathCost());
+        assertEquals(first.exploredCells(), repeated.exploredCells());
+        assertEquals(first.steps(), repeated.steps());
         assertEquals(first.outcome(), metricsOnly.outcome());
         assertEquals(first.path(), metricsOnly.path());
         assertEquals(first.pathCost(), metricsOnly.pathCost());
@@ -106,7 +110,7 @@ class SearchAlgorithmTest {
         assertThrows(UnsupportedOperationException.class, () -> first.path().clear());
         assertThrows(UnsupportedOperationException.class, () -> first.steps().clear());
         assertThrows(UnsupportedOperationException.class,
-                () -> first.steps().getFirst().frontierUpdates().clear());
+                () -> first.steps().getFirst().distanceUpdates().clear());
     }
 
     @ParameterizedTest
@@ -114,7 +118,7 @@ class SearchAlgorithmTest {
     void stopsBeforeWorkWhenCancelled(SearchAlgorithm algorithm) {
         var result = algorithm.search(DemoMaps.weightedDetour().snapshot(), true, () -> true);
 
-        assertEquals(SearchResult.Outcome.CANCELLED, result.outcome());
+        assertEquals(SearchOutcome.CANCELLED, result.outcome());
         assertEquals(0, result.exploredCells());
         assertTrue(result.steps().isEmpty());
         assertTrue(result.pathCost().isEmpty());
@@ -127,7 +131,7 @@ class SearchAlgorithmTest {
         var checks = new AtomicInteger();
         var result = algorithm.search(grid, true, () -> checks.incrementAndGet() > 5);
 
-        assertEquals(SearchResult.Outcome.CANCELLED, result.outcome());
+        assertEquals(SearchOutcome.CANCELLED, result.outcome());
         assertTrue(result.exploredCells() > 0);
         assertTrue(result.exploredCells() < grid.rows() * grid.columns());
         assertTrue(result.path().isEmpty());
@@ -151,7 +155,7 @@ class SearchAlgorithmTest {
     }
 
     private static void assertValidPath(GridSnapshot grid, SearchResult result) {
-        assertEquals(SearchResult.Outcome.FOUND, result.outcome());
+        assertEquals(SearchOutcome.FOUND, result.outcome());
         assertEquals(grid.start(), result.path().getFirst());
         assertEquals(grid.goal(), result.path().getLast());
         assertEquals(result.path().size(), new HashSet<>(result.path()).size(), "Path has no cycles");
@@ -173,10 +177,10 @@ class SearchAlgorithmTest {
         assertEquals(result.exploredCells(), result.steps().size());
         var processed = new HashSet<Cell>();
         for (SearchStep step : result.steps()) {
-            assertTrue(grid.isOpen(step.current()));
-            assertTrue(processed.add(step.current()), "A processed cell is counted once");
-            for (SearchStep.FrontierUpdate update : step.frontierUpdates()) {
-                assertTrue(grid.neighbors(step.current()).contains(update.cell()));
+            assertTrue(grid.isOpen(step.processed()));
+            assertTrue(processed.add(step.processed()), "A processed cell is counted once");
+            for (DistanceUpdate update : step.distanceUpdates()) {
+                assertTrue(grid.neighbors(step.processed()).contains(update.cell()));
                 assertTrue(update.pathCost() > 0);
             }
         }

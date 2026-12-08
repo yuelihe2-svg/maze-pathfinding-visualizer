@@ -1,8 +1,9 @@
 # Initial development backlog
 
 The [supplied proposal](proposal/Maze_Pathfinding_Visualizer_Proposal.pdf) defines
-the full scope and acceptance criteria. A runnable foundation now covers parts
-of E1-E4; no full EPIC is complete. This summary does not replace the PDF's
+the full scope and acceptance criteria. E1/E2 are implemented and tested and
+integrated with the starter; shared-contract review is pending. E3/E4 have a
+partial runnable foundation. This summary does not replace the PDF's
 E1.1-E6.3 and D1-D7 criteria.
 
 | EPIC | Lead | Reviewer | First deliverables |
@@ -16,9 +17,11 @@ E1.1-E6.3 and D1-D7 criteria.
 
 ## Foundation delivered
 
-- E1: validated weighted model and immutable snapshots; seeded generation remains.
-- E2: BFS/Dijkstra, result/trace contracts, and model/search tests; DFS/A*, the
-  complete F1-F6 suite, independent production validator, and timing remain.
+- E1: validated weighted model, immutable snapshots, reproducible seeded
+  generation, and sample maps; E1.1-E1.3 have automated coverage.
+- E2: all four algorithms, result/trace contracts, independent validation,
+  F1-F6, timing, metrics-only mode, and cancellation; E2.1-E2.3 have automated
+  coverage. See [handoff](e1-e2-handoff.md) and [evidence](e1-e2-validation.md).
 - E3: one editable grid with final-route overlays; size controls and synchronized
   animated dual playback remain.
 - E4: one `SwingWorker`, cooperative cancellation, and stale-session rejection;
@@ -33,7 +36,7 @@ See the README for current contracts and the next increment for each owner.
 
 - [ ] Agree on `GridSnapshot`, cost semantics, `SearchResult`, and `SearchStep`.
 - [ ] Define run/cancel and save/load/history interfaces across workstreams.
-- [ ] Supply sample snapshots, traces, and independently checked expected answers.
+- [x] Supply sample snapshots, traces, and independently checked expected answers.
 - [ ] Agree on authoritative session-ID ownership and stale-callback handling.
 - [ ] Keep UI development possible using sample traces while services are built.
 

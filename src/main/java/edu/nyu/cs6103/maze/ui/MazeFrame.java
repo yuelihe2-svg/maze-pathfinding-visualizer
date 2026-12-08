@@ -3,9 +3,9 @@ package edu.nyu.cs6103.maze.ui;
 import edu.nyu.cs6103.maze.demo.DemoMaps;
 import edu.nyu.cs6103.maze.model.Cell;
 import edu.nyu.cs6103.maze.model.GridModel;
-import edu.nyu.cs6103.maze.search.BfsSearch;
-import edu.nyu.cs6103.maze.search.DijkstraSearch;
+import edu.nyu.cs6103.maze.search.Algorithm;
 import edu.nyu.cs6103.maze.search.SearchAlgorithm;
+import edu.nyu.cs6103.maze.search.SearchOutcome;
 import edu.nyu.cs6103.maze.search.SearchResult;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -36,7 +36,7 @@ public final class MazeFrame extends JFrame {
         @Override public String toString() { return label; }
     }
 
-    private final List<SearchAlgorithm> algorithms = List.of(new BfsSearch(), new DijkstraSearch());
+    private final List<SearchAlgorithm> algorithms = List.of(Algorithm.values());
     private final JComboBox<String> algorithmChoice = new JComboBox<>(algorithms.stream().map(SearchAlgorithm::name).toArray(String[]::new));
     private final JComboBox<Brush> brushChoice = new JComboBox<>(Brush.values());
     private final JButton runButton = new JButton("Run search");
@@ -167,7 +167,7 @@ public final class MazeFrame extends JFrame {
                 try {
                     SearchResult result = get();
                     gridPanel.showResult(result);
-                    if (result.outcome() == SearchResult.Outcome.FOUND) {
+                    if (result.outcome() == SearchOutcome.FOUND) {
                         status.setText(algorithm.name() + " | " + result.pathLength().orElseThrow()
                                 + " moves | cost " + result.pathCost().orElseThrow()
                                 + " | " + result.exploredCells() + " explored cells");

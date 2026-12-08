@@ -67,7 +67,7 @@ public final class GridPanel extends JPanel {
 
     public void showResult(SearchResult result) {
         explored.clear();
-        result.steps().forEach(step -> explored.add(step.current()));
+        result.steps().forEach(step -> explored.add(step.processed()));
         path.clear();
         path.addAll(result.path());
         repaint();

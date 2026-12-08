@@ -1,19 +1,27 @@
-# Tests and remaining coverage
+# E1/E2 automated tests
 
-Put JUnit tests under `src/test/java/edu/nyu/cs6103/maze/` and versioned fixtures
-under `src/test/resources/fixtures/`. JUnit Jupiter is configured in `pom.xml`.
+Run `./mvnw clean verify` (PowerShell: `.\mvnw.cmd clean verify`) from the repo
+root. JUnit Jupiter tests are under `java/edu/nyu/cs6103/maze/`; versioned fixtures
+are under `resources/fixtures/v1/`.
 
-Follow F1-F6 and E1-E6 in the revised proposal. Expected route/cost answers
-must be independently checked; agreement between algorithms is not sufficient.
-Separate automated algorithm/concurrency/persistence evidence from manual GUI
-checklists.
+- `GridModelTest`: dimensions, costs, walls/endpoints, deep copies, neighbor order.
+- `MazeGeneratorTest`: seeded reproduction, connectivity, odd/even/single-cell
+  dimensions, extra passages, and generation metadata after edits.
+- `SearchAlgorithmsTest`: all four algorithms on F1-F6, repeatability, replay
+  reconstruction, stale entries, weighted relaxation, metrics-only equivalence,
+  cancellation/interruption, and 40 seeded randomized maps.
+- `PathValidatorTest`: independently checked adjacency, bounds, walls, endpoints,
+  cost excluding start, and intentionally invalid or misreported routes.
+- `StarterGridModelTest` and `SearchAlgorithmTest`: preserved starter regressions
+  using the unified contracts, plus wall/terrain adapter and no-op edit checks.
+- `GridPanelIntegrationTest`: headless EDT smoke test for all four algorithms'
+  overlays, editor painting, tooltips, and maximum-size map replacement.
 
-Current headless tests cover snapshot isolation, invalid grids/endpoints,
-neighbor order, independently known BFS/Dijkstra routes and costs, no-path and
-start-equals-goal cases, deterministic traces, metrics-only mode, cancellation,
-and 51 x 51 maps. Run them with `./mvnw clean verify` using JDK 21 or later.
+`Fixtures.oracle` uses Bellman-Ford-style repeated edge relaxation, without the
+production search engine, neighbor helper, queue, or heuristic. It independently
+checks known minimum answers and random maps. `PathValidator` separately checks
+every successful route. Algorithm agreement alone is not the correctness oracle.
 
-The full F1-F6 suite, DFS/A*, generation, concurrent session integration,
-synchronized playback, database rollback/restart, and release acceptance checks
-remain to be implemented. Desktop startup alone is not evidence that all GUI
-interactions have been verified.
+See [expected answers and local results](../../docs/e1-e2-validation.md).
+Concurrency, persistence, GUI controls, and full release tests belong to E3-E6
+and are not covered by this test suite.
