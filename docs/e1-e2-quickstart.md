@@ -3,7 +3,8 @@
 适用：Huixi（E3 界面与回放）、Boqing（E4 执行与 E5 保存）。E1/E2 实现已在
 `dev`，优化 PR #5 已合并。完整字段定义见 [API guide](e1-e2-handoff.md)，
 验收与测试依据见 [validation](e1-e2-validation.md)。本页说明如何接入，
-不代表 E3–E6 已实现或已通过团队验收。
+不代表 E3–E6 已通过团队验收。E4/E5 的执行与存储服务现已实现，接口与运行
+示例见 [E4/E5 接入指南](e4-e5-handoff.md)；下表描述各模块承担的职责。
 
 ## 先运行一个完整例子
 
@@ -31,7 +32,7 @@ A* `6 moves / cost 6`，最后一行是 `All E1/E2 handoff examples passed.`。
 
 ## 按模块接入
 
-| 模块 | 入口 | 需要持有的状态 | 仍由该模块实现 |
+| 模块 | 入口 | 需要持有的状态 | 该模块职责 |
 | --- | --- | --- | --- |
 | E3 | `GridModel`、`MazeGenerator.generate`、示例的 `Replay.tick` | EDT 上的编辑模型、两个回放游标、一个 Timer | 尺寸/生成控件、绘制、Play/Pause/Step/Speed/Reset |
 | E4 | `Algorithm.search(snapshot, options)` | 每次会话的新取消标记、session ID、两个 Future | 最多两个搜索线程、有界队列、拒绝/异常处理、预设批量任务 |

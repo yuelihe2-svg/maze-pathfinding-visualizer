@@ -1,5 +1,6 @@
 package edu.nyu.cs6103.maze.app;
 
+import edu.nyu.cs6103.maze.demo.ExperimentDemo;
 import edu.nyu.cs6103.maze.model.SampleMaps;
 import edu.nyu.cs6103.maze.search.Algorithm;
 import edu.nyu.cs6103.maze.search.PathValidator;
@@ -7,21 +8,26 @@ import edu.nyu.cs6103.maze.search.SearchOutcome;
 import edu.nyu.cs6103.maze.search.SearchResult;
 import edu.nyu.cs6103.maze.ui.MazeFrame;
 import java.awt.GraphicsEnvironment;
+import java.nio.file.Path;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
-/** Desktop entry point with a headless E1/E2 demonstration mode. */
+/** Desktop entry point with headless algorithm and experiment demonstrations. */
 public final class Main {
     private Main() {
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         if (args.length == 1 && "--demo".equals(args[0])) {
             runDemo();
             return;
         }
+        if (args.length == 2 && "--experiments-demo".equals(args[0])) {
+            ExperimentDemo.run(Path.of(args[1]));
+            return;
+        }
         if (args.length != 0) {
-            System.err.println("Usage: java -jar target/maze-visualizer.jar [--demo]");
+            System.err.println("Usage: java -jar target/maze-visualizer.jar [--demo | --experiments-demo DATABASE]");
             return;
         }
         if (GraphicsEnvironment.isHeadless()) {

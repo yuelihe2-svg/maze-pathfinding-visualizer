@@ -36,3 +36,5 @@ jobs:
         run: java -Djava.awt.headless=true -jar target/maze-visualizer.jar --demo
       - name: Check E1/E2 integration example
         run: java -Djava.awt.headless=true -cp target/maze-visualizer.jar examples/E1E2Quickstart.java
+      - name: Check packaged execution and SQLite history
+        run: java -Djava.awt.headless=true -jar target/maze-visualizer.jar --experiments-demo "$RUNNER_TEMP/maze-experiments.db"
