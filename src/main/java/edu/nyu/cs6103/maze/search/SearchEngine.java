@@ -2,12 +2,9 @@ package edu.nyu.cs6103.maze.search;
 
 import edu.nyu.cs6103.maze.model.Cell;
 import edu.nyu.cs6103.maze.model.GridSnapshot;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Comparator;
-import java.util.Deque;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
@@ -15,7 +12,15 @@ import java.util.PriorityQueue;
 
 /** Shared bookkeeping keeps metric and replay semantics identical across frontiers. */
 final class SearchEngine {
-    private record Entry(int index, int cost, int priority, int heuristic, long insertion) { }
+    private static final int[] DR = {-1, 0, 1, 0}, DC = {0, 1, 0, -1};
+    private record Entry(int index, int cost, int priority, int heuristic, long insertion)
+            implements Comparable<Entry> {
+        @Override public int compareTo(Entry other) {
+            int order = Integer.compare(priority, other.priority);
+            if (order == 0) { order = Integer.compare(heuristic, other.heuristic); }
+            return order == 0 ? Long.compare(insertion, other.insertion) : order;
+        }
+    }
 
     private SearchEngine() { }
 
@@ -23,23 +28,24 @@ final class SearchEngine {
         Objects.requireNonNull(grid, "grid");
         Objects.requireNonNull(options, "options");
         long started = System.nanoTime();
-        int size = grid.rows() * grid.columns();
-        int[] cost = new int[size], moves = new int[size], parent = new int[size];
+        int columns = grid.columns(), size = grid.rows() * columns;
+        boolean traced = options.captureTrace();
+        int[] cost = new int[size], parent = new int[size], moves = traced ? new int[size] : null;
         Arrays.fill(cost, Integer.MAX_VALUE);
         Arrays.fill(parent, -1);
-        boolean[] processed = new boolean[size], inFrontier = new boolean[size];
+        boolean[] processed = new boolean[size];
         boolean weighted = algorithm == Algorithm.DIJKSTRA || algorithm == Algorithm.ASTAR;
-        Deque<Integer> deque = new ArrayDeque<>();
-        PriorityQueue<Entry> queue = new PriorityQueue<>(Comparator.comparingInt(Entry::priority)
-                .thenComparingInt(Entry::heuristic).thenComparingLong(Entry::insertion));
-        List<SearchStep> steps = options.captureTrace() ? new ArrayList<>() : List.of();
-        int start = index(grid.start(), grid.columns()), goal = index(grid.goal(), grid.columns());
+        // Each unweighted cell is enqueued once; a bounded primitive array serves as FIFO or stack.
+        int[] frontier = weighted ? null : new int[size];
+        int head = 0, tail = 0;
+        PriorityQueue<Entry> queue = weighted ? new PriorityQueue<>() : null;
+        List<SearchStep> steps = traced ? new ArrayList<>() : List.of();
+        int start = index(grid.start(), columns), goal = index(grid.goal(), columns);
         long insertion = 0;
         cost[start] = 0;
-        inFrontier[start] = true;
         int initialH = heuristic(algorithm, grid, grid.start());
         if (weighted) { queue.add(new Entry(start, 0, initialH, initialH, insertion++)); }
-        else { deque.addLast(start); }
+        else { frontier[tail++] = start; }
         int explored = 0;
         while (true) {
             // Check even when the frontier is empty, so a cancellation stays distinct from no-path.
@@ -47,7 +53,7 @@ final class SearchEngine {
                 return finish(algorithm, SearchOutcome.CANCELLED, List.of(), OptionalInt.empty(),
                         explored, steps, started);
             }
-            if (weighted ? queue.isEmpty() : deque.isEmpty()) {
+            if (weighted ? queue.isEmpty() : head == tail) {
                 return finish(algorithm, SearchOutcome.NO_PATH, List.of(), OptionalInt.empty(),
                         explored, steps, started);
             }
@@ -57,40 +63,41 @@ final class SearchEngine {
                 current = entry.index();
                 if (processed[current] || entry.cost() != cost[current]) { continue; }
             } else {
-                current = algorithm == Algorithm.DFS ? deque.removeLast() : deque.removeFirst();
+                current = algorithm == Algorithm.DFS ? frontier[--tail] : frontier[head++];
             }
             processed[current] = true;
-            inFrontier[current] = false;
-            Cell cell = cell(current, grid.columns());
-            List<Cell> added = options.captureTrace() ? new ArrayList<>() : List.of();
-            List<DistanceUpdate> updates = options.captureTrace() ? new ArrayList<>() : List.of();
+            Cell cell = traced ? cell(current, columns) : null;
+            List<Cell> added = traced ? new ArrayList<>() : List.of();
+            List<DistanceUpdate> updates = traced ? new ArrayList<>() : List.of();
             if (current != goal) {
-                List<Cell> neighbors = grid.neighbors(cell);
-                for (int i = 0; i < neighbors.size(); i++) {
+                int currentRow = current / columns, currentColumn = current % columns;
+                for (int i = 0; i < 4; i++) {
                     // Stack pushes are reversed so north is processed before east, south, west.
-                    Cell neighbor = neighbors.get(algorithm == Algorithm.DFS ? neighbors.size() - 1 - i : i);
-                    int next = index(neighbor, grid.columns());
+                    int direction = algorithm == Algorithm.DFS ? 3 - i : i;
+                    int row = currentRow + DR[direction], column = currentColumn + DC[direction];
+                    if (row < 0 || row >= grid.rows() || column < 0 || column >= columns) { continue; }
+                    int next = row * columns + column;
+                    if (processed[next] || (!weighted && cost[next] != Integer.MAX_VALUE)) { continue; }
+                    Cell neighbor = new Cell(row, column);
+                    if (grid.isWall(neighbor)) { continue; }
                     int candidate = cost[current] + grid.terrainCost(neighbor);
-                    if (processed[next] || (weighted ? candidate >= cost[next] : cost[next] != Integer.MAX_VALUE)) {
-                        continue;
-                    }
-                    cost[next] = candidate;
-                    moves[next] = moves[current] + 1;
-                    parent[next] = current;
-                    if (options.captureTrace()) {
-                        if (!inFrontier[next]) { added.add(neighbor); }
+                    if (candidate >= cost[next]) { continue; }
+                    if (traced) {
+                        moves[next] = moves[current] + 1;
+                        if (cost[next] == Integer.MAX_VALUE) { added.add(neighbor); }
                         updates.add(new DistanceUpdate(neighbor, cell, moves[next], candidate));
                     }
-                    inFrontier[next] = true;
+                    cost[next] = candidate;
+                    parent[next] = current;
                     if (weighted) {
                         int h = heuristic(algorithm, grid, neighbor);
                         queue.add(new Entry(next, candidate, candidate + h, h, insertion++));
                     } else {
-                        deque.addLast(next);
+                        frontier[tail++] = next;
                     }
                 }
             }
-            if (options.captureTrace()) { steps.add(new SearchStep(explored, cell, added, updates)); }
+            if (traced) { steps.add(new SearchStep(explored, cell, added, updates)); }
             explored++;
             // Cost-based searches finish only after removing a non-stale goal entry.
             if (current == goal) {

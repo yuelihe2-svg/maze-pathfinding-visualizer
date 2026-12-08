@@ -12,8 +12,9 @@ are under `resources/fixtures/v1/`.
   cancellation/interruption, and 40 seeded randomized maps.
 - `PathValidatorTest`: independently checked adjacency, bounds, walls, endpoints,
   cost excluding start, and intentionally invalid or misreported routes.
-- `StarterGridModelTest` and `SearchAlgorithmTest`: preserved starter regressions
-  using the unified contracts, plus wall/terrain adapter and no-op edit checks.
+- `StarterGridModelTest`: wall/terrain adapters, encoded imports, and no-op edits.
+- `SearchAlgorithmTest`: table-driven starter cases, both compatibility adapters
+  on F1-F6, legacy cancellation, and shared replay/correctness assertions.
 - `GridPanelIntegrationTest`: headless EDT smoke test for all four algorithms'
   overlays, editor painting, tooltips, and maximum-size map replacement.
 
