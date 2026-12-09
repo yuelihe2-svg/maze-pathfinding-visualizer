@@ -8,7 +8,8 @@ java -jar maze-visualizer.jar
 
 The desktop application needs a graphical display. It includes two editable
 weighted-grid views, four algorithms, shared playback controls, seeded generation,
-saved history and preset batches. The core implementation is complete; member
+saved history, configurable batches, random seeds, grouped statistics and CSV
+export. See `docs/batch-experiments.md` for the experiment workflow. The core implementation is complete; member
 reviews and native desktop acceptance determine final course-submission sign-off.
 
 Choose two different algorithms and Compare, then Play/Pause, Step or Show result.
@@ -68,6 +69,8 @@ java -jar target\maze-visualizer.jar
   launch. These are automated evidence, not a teammate's manual GUI sign-off.
 - `validation/ui-rendered/`: comparison, history, batch and maximum-grid views
   rendered from the actual Swing components during tests; not native screenshots.
+- `validation/batch/`: raw and summarized CSVs from 36 generated maps / 144 searches;
+  the settings and checks are recorded in `validation/batch.log`.
 - `docs/`: proposal, module handoffs, release checklist and contribution evidence.
 - `SHA256SUMS`: SHA-256 of each other included file. On macOS run
   `shasum -a 256 -c SHA256SUMS`; on Linux run `sha256sum -c SHA256SUMS`.

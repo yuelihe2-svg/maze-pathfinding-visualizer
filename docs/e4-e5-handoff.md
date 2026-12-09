@@ -24,23 +24,28 @@ The final line is `All E4/E5 experiment checks passed.` followed by the database
 path. Failure produces a nonzero exit code. CI runs the packaged example on
 Java 21 and 25; the schema and JDBC driver are included in the JAR.
 
-The Swing app has a **Preset batch** tab with a run button and results table.
+The Swing app has a **Batch experiments** tab with preset/configured run controls,
+individual results, condition summaries and CSV export.
 While a batch is active, interactive run/edit/reset controls are disabled.
 Cancel retains completed rows and labels every unfinished row `CANCELLED`.
-Closing the application cancels the active session. Results are in memory;
-CSV export and arbitrary batch selection remain optional.
+Closing the application cancels the active session. Results remain in memory
+until exported; [the experiment guide](batch-experiments.md) defines parameters
+and statistics. Batches are not saved as SQLite comparison history.
 
 ## E4 API and lifecycle
 
 `ExperimentService` owns exactly two search threads and a queue with 16 pending
 slots. Rejection never runs computation on the caller. One service is shared
-by interactive searches, comparisons, and preset batches for a window.
+by interactive searches, comparisons, and batches for a window. At most two
+consumer tasks drain a validated plan of up to 200 maps / 800 runs; there is no
+one-task-per-row submission that would overflow the queue for large batches.
 
 | API | Behavior |
 | --- | --- |
 | `startSearch(snapshot, algorithm, listener)` | Single-algorithm API for CLI or alternate views; the integrated UI uses comparisons. |
 | `startComparison(snapshot, left, right, listener)` | Two distinct algorithms use the same immutable snapshot; captures traces. |
 | `startPresetBatch(listener)` | Twelve rows: all four algorithms for each `SampleMaps` preset; omits traces. |
+| `startBatch(samples, listener)` | Four metrics-only runs per supplied snapshot; requires 1–200 unique map IDs. Generation is separate background work via `BatchPlan`. |
 | `cancel()` | Cancels pending/running jobs; retains completed rows; publishes a final cancellation snapshot. |
 | `invalidate()` | Edit/load/reset: cancels work and rejects all old callbacks, including results already computed but waiting on the EDT. |
 | `current()` / `isBusy()` | Immutable current state for UI decisions. |
@@ -146,7 +151,8 @@ separately. Batch results have no automatic persistence path.
 
 ## Validation evidence and remaining integration
 
-The integrated Java 21 build passes **210 tests**, including these 25 E4/E5 tests:
+The integrated Java 21 build passes **236 tests**, including the original 25
+E4/E5 checks below and added large-batch, plan, report and UI/export checks:
 
 | Coverage | Evidence |
 | --- | --- |

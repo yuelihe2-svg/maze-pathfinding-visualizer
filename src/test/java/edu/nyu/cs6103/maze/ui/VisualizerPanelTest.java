@@ -1,6 +1,7 @@
 package edu.nyu.cs6103.maze.ui;
 
 import edu.nyu.cs6103.maze.execution.ComparisonResult;
+import edu.nyu.cs6103.maze.execution.BatchPlan;
 import edu.nyu.cs6103.maze.model.Cell;
 import edu.nyu.cs6103.maze.model.GridSnapshot;
 import edu.nyu.cs6103.maze.model.SampleMaps;
@@ -203,7 +204,7 @@ class VisualizerPanelTest {
         var panel = open(directory.resolve("layout.db"));
         edt(() -> {
             panel.setSize(1000, 680); layout(panel);
-            for (var control : List.of(panel.rows, panel.columns, panel.seed, panel.passages, panel.weighted,
+            for (var control : List.of(panel.rows, panel.columns, panel.seed, panel.randomSeedButton, panel.passages, panel.weighted,
                     panel.generateButton, panel.clearButton, panel.presetChoice, panel.presetButton, panel.brushChoice,
                     panel.leftChoice, panel.rightChoice, panel.compareButton, panel.cancelButton, panel.comparisonName,
                     panel.saveButton, panel.playButton, panel.stepButton, panel.resetButton, panel.finishButton, panel.speed)) {
@@ -218,8 +219,78 @@ class VisualizerPanelTest {
             int y = (panel.rightGrid.getHeight() - size * 3) / 2 + size / 2;
             panel.rightGrid.dispatchEvent(new java.awt.event.MouseEvent(panel.rightGrid, java.awt.event.MouseEvent.MOUSE_PRESSED,
                     0, 0, x, y, 1, false, java.awt.event.MouseEvent.BUTTON1));
-            assertEquals(3, panel.model.costAt(new Cell(0, 0))); assertNull(panel.comparison); return null;
+            assertEquals(3, panel.model.costAt(new Cell(0, 0))); assertNull(panel.comparison);
+            panel.tabs.setSelectedIndex(2); layout(panel);
+            for (var control : List.of(panel.batchSizes, panel.batchSeeds, panel.batchPassages, panel.batchTerrain, panel.randomSeedCount,
+                    panel.randomBatchSeedsButton, panel.configuredBatchButton, panel.batchButton, panel.exportBatchButton)) {
+                assertTrue(control.getX() + control.getWidth() <= control.getParent().getWidth(), control.toString());
+                assertTrue(control.getY() + control.getHeight() <= control.getParent().getHeight(), control.toString());
+            }
+            return null;
         });
+    }
+
+    @Test void randomSeedsGenerateReproducibleMapsAndConfiguredBatchExportsExactInputs() throws Exception {
+        var panel = open(directory.resolve("configured.db"));
+        long chosen = edt(() -> { click(panel.randomSeedButton); long value = Long.parseLong(panel.seed.getText()); click(panel.generateButton); return value; });
+        await(() -> panel.generation == null);
+        var map = edt(() -> panel.model.snapshot()); assertEquals(chosen, map.generationSettings().orElseThrow().seed());
+        edt(() -> { click(panel.generateButton); return null; }); await(() -> panel.generation == null);
+        assertEquals(map, edt(() -> panel.model.snapshot()));
+        var seeds = edt(() -> {
+            panel.batchSizes.setText("5,9x7"); panel.randomSeedCount.setValue(2); click(panel.randomBatchSeedsButton);
+            panel.batchPassages.setText("0,0.25"); panel.batchTerrain.setSelectedItem(BatchPlan.Terrain.BOTH);
+            var values = java.util.Arrays.stream(panel.batchSeeds.getText().split(",")).map(Long::parseLong).toList();
+            assertEquals(2, new java.util.HashSet<>(values).size()); click(panel.configuredBatchButton);
+            assertFalse(panel.randomSeedButton.isEnabled()); assertFalse(panel.randomBatchSeedsButton.isEnabled()); return values;
+        });
+        await(() -> panel.latestBatch != null && panel.latestBatch.finished() && panel.configuredBatchButton.isEnabled());
+        var batch = edt(() -> panel.latestBatch); assertEquals(64, batch.runs().size());
+        for (var run : batch.runs()) {
+            var settings = run.snapshot().generationSettings().orElseThrow(); assertTrue(seeds.contains(settings.seed()));
+            assertEquals(run.snapshot(), new edu.nyu.cs6103.maze.model.MazeGenerator().generate(settings));
+        }
+        edt(() -> {
+            assertEquals(32, panel.summaryModel.getRowCount()); render(panel, "configured-batch.png");
+            panel.batchViews.setSelectedIndex(1); render(panel, "batch-summary.png"); return null;
+        });
+        Path raw = directory.resolve("runs.csv"), summary = directory.resolve("summary.csv");
+        edt(() -> { panel.exportBatch(raw, false); return null; }); await(() -> Files.exists(raw) && panel.exportBatchButton.isEnabled());
+        assertEquals(65, Files.readAllLines(raw).size()); assertTrue(seeds.stream().allMatch(value -> {
+            try { return Files.readString(raw).contains("\"" + value + "\""); } catch (Exception failure) { throw new AssertionError(failure); }
+        }));
+        edt(() -> { panel.exportBatch(summary, true); click(panel.batchButton); return null; });
+        await(() -> Files.exists(summary) && panel.latestBatch.runs().size() == 12 && panel.exportBatchButton.isEnabled());
+        assertEquals(33, Files.readAllLines(summary).size(), "Export captures the previous batch even when a new one starts");
+        assertEquals(batch.runs().getFirst().snapshot().generationSettings().orElseThrow().seed(), seeds.getFirst());
+    }
+
+    @Test void invalidBatchAndCancelledPreparationPreservePreviousResults() throws Exception {
+        var panel = open(directory.resolve("prepare.db"));
+        edt(() -> { click(panel.batchButton); return null; }); await(() -> panel.latestBatch != null && panel.latestBatch.finished());
+        var previous = edt(() -> panel.latestBatch); CountDownLatch done = new CountDownLatch(1);
+        edt(() -> {
+            panel.batchSeeds.setText("1,1"); click(panel.configuredBatchButton);
+            assertTrue(panel.status.getText().startsWith("Invalid batch:")); assertSame(previous, panel.latestBatch);
+            panel.batchSeeds.setText("1,2,3"); click(panel.configuredBatchButton);
+            panel.batchPreparation.addPropertyChangeListener(event -> {
+                if (event.getNewValue() == javax.swing.SwingWorker.StateValue.DONE) { done.countDown(); }
+            });
+            click(panel.cancelButton); assertNull(panel.batchPreparation); assertTrue(panel.configuredBatchButton.isEnabled()); return null;
+        });
+        assertTrue(done.await(5, TimeUnit.SECONDS));
+        edt(() -> { assertSame(previous, panel.latestBatch); assertEquals(12, panel.batchModel.getRowCount()); assertTrue(panel.batchMessage.getText().startsWith("Preparation cancelled.")); return null; });
+    }
+
+    @Test void failedExportCanBeRetriedAndAcceptedExportFinishesOnClose() throws Exception {
+        var panel = open(directory.resolve("export.db"));
+        edt(() -> { click(panel.batchButton); return null; }); await(() -> panel.latestBatch != null && panel.latestBatch.finished());
+        Path invalid = Files.createDirectory(directory.resolve("folder.csv")); Files.writeString(invalid.resolve("keep"), "keep");
+        edt(() -> { panel.exportBatch(invalid, false); return null; });
+        await(() -> panel.exportBatchButton.isEnabled() && panel.status.getText().startsWith("Could not export CSV:"));
+        Path output = directory.resolve("after-close.csv");
+        edt(() -> { panel.exportBatch(output, false); panel.close(); return null; }); await(() -> Files.exists(output));
+        assertEquals(13, Files.readAllLines(output).size());
     }
 
     private VisualizerPanel open(Path database) throws Exception {

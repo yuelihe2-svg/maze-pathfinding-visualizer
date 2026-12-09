@@ -44,7 +44,7 @@ public class PackageRelease {
         }
         int tests = collectTestReports(ROOT.resolve("target/surefire-reports"), evidence.resolve("surefire"));
         Path previews = ROOT.resolve("target/test-artifacts");
-        for (String preview : List.of("comparison.png", "history.png", "batch.png", "maximum-grid.png")) {
+        for (String preview : List.of("comparison.png", "history.png", "batch.png", "maximum-grid.png", "configured-batch.png", "batch-summary.png")) {
             require(Files.isRegularFile(previews.resolve(preview)), "Missing rendered UI evidence: " + preview);
         }
         copyTree(previews, evidence.resolve("ui-rendered"));
@@ -54,6 +54,8 @@ public class PackageRelease {
                 ROOT, evidence.resolve("e1-e2.log"));
         run("Persistence across JVM restarts", List.of(JAVA, "-Djava.awt.headless=true", "-cp", jar.toString(),
                 "examples/PersistenceRestartCheck.java", jar.toString()), ROOT, evidence.resolve("restart.log"));
+        run("Configured batch and CSV export", List.of(JAVA, "-Djava.awt.headless=true", "-cp", jar.toString(),
+                "examples/BatchExperiment.java", evidence.resolve("batch").toString()), ROOT, evidence.resolve("batch.log"));
         requireClean(revision);
         Path source = bundle.resolve("source.zip");
         git("archive", "--format=zip", "--output=" + source, revision);
@@ -74,7 +76,7 @@ public class PackageRelease {
         Files.writeString(bundle.resolve("release.properties"), "revision=" + revision
                 + "\ncreated.utc=" + Instant.now() + "\njava.version=" + System.getProperty("java.version")
                 + "\nos=" + System.getProperty("os.name") + "\narch=" + System.getProperty("os.arch")
-                + "\nautomated.tests=" + tests + "\nprocess.restart=PASS\nsource.build=PASS\nui.component=PASS\nui.rendered=PASS\nmanual.gui=PENDING\nteam.signoff=PENDING\n");
+                + "\nautomated.tests=" + tests + "\nprocess.restart=PASS\nsource.build=PASS\nconfigured.batch=PASS\nui.component=PASS\nui.rendered=PASS\nmanual.gui=PENDING\nteam.signoff=PENDING\n");
         StringBuilder checksums = new StringBuilder();
         for (Path file : files(bundle)) {
             checksums.append(sha256(file)).append("  ").append(relative(bundle, file)).append('\n');

@@ -69,8 +69,10 @@ callbacks, and lets accepted database operations drain.
 
 ## Automated acceptance evidence
 
-The complete suite passes **210 tests**: 158 existing E1/E2/foundation checks,
-25 E4/E5 checks and 27 added E3 checks. Evidence is regenerated per candidate.
+The complete suite passes **236 tests**: the original 210 integrated checks plus
+26 configurable-batch, random-seed, statistics and export checks. Evidence is
+regenerated per candidate. See [the experiment guide](batch-experiments.md) for
+the expanded batch tab and editor Random seed button.
 
 | Acceptance area | Actual automated evidence |
 | --- | --- |
@@ -90,6 +92,7 @@ successfully, but the available desktop automation tool could not attach to the
 Java window by name or bundle ID. Native clicking and team reviews are therefore
 still recorded as pending in [the release checklist](release-checklist.md).
 
-No required core feature remains intentionally deferred. CSV export, custom batch
-sets and networking remain outside the agreed weighted-desktop core. See the
+No required core feature remains intentionally deferred. Configured generated
+batches and CSV export are now implemented as extensions. Networking remains
+outside the agreed weighted-desktop core. See the
 [presentation script](presentation.md) for a complete demonstration sequence.

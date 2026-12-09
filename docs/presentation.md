@@ -19,11 +19,14 @@ claim that a rehearsal or member review has already occurred.
    Explain shared pause/step/speed and a panel that finishes first.
 4. **Execution lifecycle — Boqing.** Two workers and a bounded queue; cooperative
    cancellation plus delivery-time session checks. A cancelled or old task cannot
-   overwrite a newer comparison. Show the 12-row preset batch.
+   overwrite a newer comparison. Show the 12-row preset batch, then the configured
+   size/seed/terrain sweep and grouped statistics. Use the reproducible example
+   in [the experiment guide](batch-experiments.md) to discuss cost versus moves;
+   demonstrate Randomize seeds and CSV export.
 5. **Durable experiments — Boqing.** A transaction saves a map version, comparison
    and both runs. History stores paths/metrics/versions, not replay traces. Loading
    restores recorded facts; rerunning creates fresh traces and a new history row.
-6. **Evidence and delivery — shared.** 210 tests, independent path/optimum checks,
+6. **Evidence and delivery — shared.** 236 tests, independent path/optimum checks,
    controlled cancellation, SQL/runtime rollback, real JVM restart checks,
    component interaction tests and extracted-source builds. Identify the candidate
    revision and distinguish completed automation from pending native/team checks.
