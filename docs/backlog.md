@@ -32,8 +32,11 @@ E1.1-E6.3 and D1-D7 criteria.
   comparison saves, history pages, and reload APIs. Automated checks cover
   reopening, reruns, hidden terrain, NULL metrics, SQL/runtime rollback, and
   stored versions. E3 owns the consuming save/load/history controls.
-- E6: build/run instructions and member handoffs; complete integration, GUI
-  acceptance evidence, and release checks remain.
+- E6: candidate packaging binds source/JAR/evidence to one commit, verifies
+  persistence across JVM processes and rebuilds extracted source. CI uploads
+  candidate ZIPs and checksums. Complete E3 integration, another member's
+  desktop launch, reviews, demo and final sign-off remain; see the
+  [release checklist](release-checklist.md) and [contribution record](contributions.md).
 
 See the README for current contracts and the next increment for each owner.
 
