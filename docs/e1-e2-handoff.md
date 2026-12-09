@@ -81,8 +81,8 @@ executor, or session management. E4 must invoke them off the EDT.
 The starter's three-argument `search(snapshot, captureTrace, cancellationSupplier)`
 remains as an adapter. `BfsSearch` and `DijkstraSearch` delegate to the same E2
 engine. The integrated Swing starter lists all four algorithms and reads the
-current result/step types. It now uses E4's bounded execution service and batch
-table; synchronized playback remains E3 work. See the
+current result/step types. The interface now uses E4's bounded execution service,
+synchronized dual playback and E5 history controls. See the [E3 guide](e3-handoff.md) and
 [E4/E5 integration guide](e4-e5-handoff.md) for execution and persistence APIs.
 
 | Field / method | Meaning |

@@ -1,8 +1,8 @@
 # E4/E5: execution and experiment history
 
 Implementation owner: Boqing Xin (`bx2229`). E4/E5 services and automated checks
-are implemented. Huixi connects these APIs to E3's dual playback and history
-controls; Yueli reviews the execution/persistence evidence. Full GUI acceptance
+are implemented and connected to E3's dual playback and history controls.
+Yueli is the planned reviewer of execution/persistence evidence. Full GUI acceptance
 and E6 release sign-off are separate from the checks below.
 
 ## Run the working example
@@ -24,10 +24,10 @@ The final line is `All E4/E5 experiment checks passed.` followed by the database
 path. Failure produces a nonzero exit code. CI runs the packaged example on
 Java 21 and 25; the schema and JDBC driver are included in the JAR.
 
-The normal Swing app also has a **Preset batch** button and results table.
+The Swing app has a **Preset batch** tab with a run button and results table.
 While a batch is active, interactive run/edit/reset controls are disabled.
 Cancel retains completed rows and labels every unfinished row `CANCELLED`.
-Closing the batch window cancels its own active session. Results are in memory;
+Closing the application cancels the active session. Results are in memory;
 CSV export and arbitrary batch selection remain optional.
 
 ## E4 API and lifecycle
@@ -38,7 +38,7 @@ by interactive searches, comparisons, and preset batches for a window.
 
 | API | Behavior |
 | --- | --- |
-| `startSearch(snapshot, algorithm, listener)` | Single-panel adapter for the existing editor. |
+| `startSearch(snapshot, algorithm, listener)` | Single-algorithm API for CLI or alternate views; the integrated UI uses comparisons. |
 | `startComparison(snapshot, left, right, listener)` | Two distinct algorithms use the same immutable snapshot; captures traces. |
 | `startPresetBatch(listener)` | Twelve rows: all four algorithms for each `SampleMaps` preset; omits traces. |
 | `cancel()` | Cancels pending/running jobs; retains completed rows; publishes a final cancellation snapshot. |
@@ -102,11 +102,12 @@ future does not undo an accepted transaction. UI edit/load navigation must guard
 its own asynchronous display updates; a saved comparison still refers to the
 immutable snapshot captured when Save was requested.
 
-For a save-result notification, recheck that the current E4 session ID still
-matches the saved comparison and is not cancelled before updating the current
-comparison view. Loading a historical map should stop playback and invalidate
-searches first; serialize/disable competing load controls or guard the load
-request so an older load cannot replace a later choice.
+The integrated UI captures the immutable comparison and its view revision when
+Save is requested, then rechecks that revision before updating the current view.
+E4 still owns search-session validity; the view revision guards database and
+generation callbacks across navigation. Loading a historical map stops playback
+and invalidates searches first. Each load is guarded so an older response cannot
+replace a later choice or an edited map.
 
 `ComparisonRepository` is the synchronous JDBC implementation for workers/tests
 and CLI callers. Every connection enables foreign keys and a five-second busy
@@ -145,7 +146,7 @@ separately. Batch results have no automatic persistence path.
 
 ## Validation evidence and remaining integration
 
-The local Java 21 build passes **183 tests**, including 25 new tests:
+The integrated Java 21 build passes **210 tests**, including these 25 E4/E5 tests:
 
 | Coverage | Evidence |
 | --- | --- |
@@ -157,6 +158,7 @@ The local Java 21 build passes **183 tests**, including 25 new tests:
 | E5.3 history | All outcomes round-trip; unsuccessful metrics remain NULL; history is paginated and includes both algorithms, map version and timestamps; batch conversion cannot masquerade as a comparison. |
 | Batch presentation | A zero-cost success differs from pending, cancelled, and unreachable rows in the table. |
 
-The packaged E4/E5 example and the existing E1/E2 demos pass locally. GUI button
-interaction and full dual-panel/history integration still require E3's manual
-acceptance checks. These results do not mark E3 or the E6 release complete.
+The packaged E4/E5 example and the E1/E2 demos pass locally. E3 now integrates
+these APIs and has 27 additional playback/component tests; see its
+[handoff](e3-handoff.md). Native desktop checks and the E6 team sign-off remain
+separate from automated evidence.

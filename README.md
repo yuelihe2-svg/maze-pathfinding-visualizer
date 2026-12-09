@@ -9,10 +9,12 @@ Dijkstra, and A* on editable weighted mazes.
 - [E1/E2 API guide](docs/e1-e2-handoff.md): model, generation, search, replay, and integration contracts.
 - [E1/E2 中文接入指南](docs/e1-e2-quickstart.md): runnable example and E3/E4/E5 integration checklist.
 - [E4/E5 integration guide](docs/e4-e5-handoff.md): bounded workers, cancellation, preset batches, and transactional SQLite history.
+- [E3 interface and acceptance](docs/e3-handoff.md): complete desktop workflow, playback, history, and UI test evidence.
 - [Validation evidence](docs/e1-e2-validation.md): fixtures F1-F6, independent correctness checks, and measured optimization results.
 - [Backlog](docs/backlog.md): workstreams and integration order.
 - [Candidate packaging and release checklist](docs/release-checklist.md): one-command distribution, evidence, and remaining D1-D7 gates.
 - [Contribution evidence](docs/contributions.md): module ownership, implementation links, and outstanding reviews.
+- [Presentation and demo script](docs/presentation.md): slide outline, walkthrough, expected results, and technical questions.
 
 ## Build and run
 
@@ -50,8 +52,10 @@ java -jar target/maze-visualizer.jar --experiments-demo data/experiments.db
 ```
 
 This appends two comparison records and runs a 12-row session-only batch. Reusing
-the database retains previous history. Desktop save/load/history controls are
-part of the remaining E3 integration; the persistence APIs are ready to use.
+the database retains previous history. The desktop app opens `data/maze-history.db`
+relative to the terminal's working directory, creating its directory/schema on
+first launch. Save is explicit. Use `--database PATH` to select another file;
+the Saved comparisons tab shows its absolute location.
 
 The CI workflow builds and tests on Java 21 and 25, checks persistence across
 separate JVM launches, and rebuilds the extracted source. It uploads candidate
@@ -62,30 +66,36 @@ See the release checklist for the remaining GUI and team acceptance gates.
 
 ## Try the current app
 
-1. Run **BFS** on the initial map: **12 moves, cost 56**.
-2. Run **Dijkstra**: **14 moves, cost 14**. DFS and A* are also available.
-3. Click or drag with a wall, terrain **1/3/5**, start, or goal brush.
-4. Run again to see the route and explored cells. **Reset demo** restores the
-   example; **Clear grid** creates an empty map. Edits cancel work and clear
-   results; session IDs reject old callbacks.
-5. **Preset batch** opens a table for all four algorithms on three fixed maps.
-   Cancel preserves finished rows and marks unfinished rows cancelled. Editing
-   and interactive searches stay disabled while the batch is running.
+1. Choose two distinct algorithms, then **Compare**. The initial 9 × 15 demo
+   gives BFS **12 moves / cost 56**, versus Dijkstra/A* **14 moves / cost 14**.
+2. Both results become ready together. Use shared **Play/Pause**, **Step**,
+   speed, **Reset replay**, or **Show result**. A completed side stays fixed.
+3. Click or drag on either grid with wall, terrain **1/3/5**, start or goal
+   brushes. Edits stop replay, cancel work, and clear both old results.
+4. Set rows/columns (1–51), seed, passage probability and terrain, then
+   **Generate**. **Empty grid** uses the selected size. **Load preset** provides
+   fixed examples, including a weighted detour and an unreachable map.
+5. Give a computed comparison a name and **Save comparison**. In **Saved
+   comparisons**, inspect metrics/versions, page or sort results, and **Load
+   selected**. Loaded paths/metrics are historical; **Rerun selected** computes
+   new replay data. Saving the rerun appends history and keeps the original.
+6. In **Preset batch**, run all four algorithms on three maps. **Cancel work**
+   retains completed rows and marks unfinished rows cancelled. Interactive
+   controls are disabled during a batch; batch results stay in this session.
 
-The current editor is a 9 × 15 single-panel view of completed searches.
-The model supports 1–51 rows/columns, immutable snapshots, and seeded generation
-through the Java API. Moves are NESW and charge the entered cell, excluding start.
+Both grids share one editor model and consume immutable snapshots. Generation,
+search and storage run off the EDT. Moves are NESW and charge the entered cell, excluding start.
 BFS minimizes moves; Dijkstra/A* minimize cost; DFS promises a valid route.
 All algorithms support deterministic replay steps, metrics-only execution, and
-cancellation. The suite has **183 tests**, including independent path and optimum
+cancellation. The suite has **210 tests**, including independent path and optimum
 checks; see the linked validation evidence for limits.
 
 | Owner | GitHub | Completed / remaining work |
 | --- | --- | --- |
 | Yueli He (`yh6415`) | [yuelihe2-svg](https://github.com/yuelihe2-svg) | E1/E2 implemented and tested; shared-contract review and integration remain. |
-| Huixi Cao (`hc4839`) | [April-48](https://github.com/April-48) | E3: size/generator controls and synchronized dual-panel Play/Pause/Step/Speed/Reset. |
-| Boqing Xin (`bx2229`) | [jay-den-21](https://github.com/jay-den-21) | E4/E5 implemented and tested: bounded execution, preset batches, transactional SQLite save/reload/history; E3 consuming-UI integration and peer review remain. |
-| All; Boqing coordinates | — | E6: candidate packaging and automated extracted-source/restart checks available; full-system acceptance, manual GUI checks, peer reviews and release demo remain. |
+| Huixi Cao (`hc4839`) | [April-48](https://github.com/April-48) | Planned E3 owner: editor, generator controls, dual playback and history are now integrated and component-tested; native interaction review and presentation remain. |
+| Boqing Xin (`bx2229`) | [jay-den-21](https://github.com/jay-den-21) | E4/E5 implemented and tested; E3 completion/integration and E6 packaging coordinated in this workstream. Peer review remains. |
+| All; Boqing coordinates | — | E6: complete core workflow, packaged evidence, extracted-source/restart checks and demo script available; native GUI checks and member sign-off remain. |
 
 SQLite JDBC **3.54.1.0** is bundled. `HistoryService` initializes and accesses the
 database on a bounded background worker. Each save atomically records an immutable
