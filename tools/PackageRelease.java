@@ -43,6 +43,11 @@ public class PackageRelease {
                     "JAR revision does not match the source revision");
         }
         int tests = collectTestReports(ROOT.resolve("target/surefire-reports"), evidence.resolve("surefire"));
+        Path previews = ROOT.resolve("target/test-artifacts");
+        for (String preview : List.of("comparison.png", "history.png", "batch.png", "maximum-grid.png")) {
+            require(Files.isRegularFile(previews.resolve(preview)), "Missing rendered UI evidence: " + preview);
+        }
+        copyTree(previews, evidence.resolve("ui-rendered"));
         run("Packaged algorithm demo", List.of(JAVA, "-Djava.awt.headless=true", "-jar", jar.toString(), "--demo"),
                 ROOT, evidence.resolve("algorithms.log"));
         run("E1/E2 integration", List.of(JAVA, "-Djava.awt.headless=true", "-cp", jar.toString(), "examples/E1E2Quickstart.java"),
@@ -69,7 +74,7 @@ public class PackageRelease {
         Files.writeString(bundle.resolve("release.properties"), "revision=" + revision
                 + "\ncreated.utc=" + Instant.now() + "\njava.version=" + System.getProperty("java.version")
                 + "\nos=" + System.getProperty("os.name") + "\narch=" + System.getProperty("os.arch")
-                + "\nautomated.tests=" + tests + "\nprocess.restart=PASS\nsource.build=PASS\nmanual.gui=PENDING\nteam.signoff=PENDING\n");
+                + "\nautomated.tests=" + tests + "\nprocess.restart=PASS\nsource.build=PASS\nui.component=PASS\nui.rendered=PASS\nmanual.gui=PENDING\nteam.signoff=PENDING\n");
         StringBuilder checksums = new StringBuilder();
         for (Path file : files(bundle)) {
             checksums.append(sha256(file)).append("  ").append(relative(bundle, file)).append('\n');

@@ -26,21 +26,24 @@ public final class Main {
             ExperimentDemo.run(Path.of(args[1]));
             return;
         }
-        if (args.length != 0) {
-            System.err.println("Usage: java -jar target/maze-visualizer.jar [--demo | --experiments-demo DATABASE]");
-            return;
+        Path database = Path.of("data", "maze-history.db");
+        if (args.length == 2 && "--database".equals(args[0])) { database = Path.of(args[1]); }
+        else if (args.length != 0) {
+            System.err.println("Usage: java -jar target/maze-visualizer.jar [--database PATH | --demo | --experiments-demo DATABASE]");
+            System.exit(2);
         }
         if (GraphicsEnvironment.isHeadless()) {
             System.err.println("The visualizer needs a desktop display. Use --demo for the headless example.");
             System.exit(1);
         }
+        Path selectedDatabase = database;
         SwingUtilities.invokeLater(() -> {
             try {
                 UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
             } catch (Exception ignored) {
                 // The standard cross-platform look and feel is an acceptable fallback.
             }
-            new MazeFrame().setVisible(true);
+            new MazeFrame(selectedDatabase).setVisible(true);
         });
     }
 

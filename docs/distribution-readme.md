@@ -6,10 +6,15 @@ Requires **JDK 21+**. Unzip the package, open a terminal in its directory, and r
 java -jar maze-visualizer.jar
 ```
 
-The desktop application needs a graphical display. The current GUI provides a
-single weighted editor, four algorithms and a preset batch table. Synchronized
-dual-panel playback and desktop save/load/history controls are still pending E3.
-This is a candidate package, not the final course submission.
+The desktop application needs a graphical display. It includes two editable
+weighted-grid views, four algorithms, shared playback controls, seeded generation,
+saved history and preset batches. The core implementation is complete; member
+reviews and native desktop acceptance determine final course-submission sign-off.
+
+Choose two different algorithms and Compare, then Play/Pause, Step or Show result.
+Give a computed comparison a name and Save comparison. In Saved comparisons,
+Load selected restores the stored paths and metrics; Rerun selected computes new
+traces and permits a new save without changing the original record.
 
 ## Headless checks and database location
 
@@ -22,7 +27,10 @@ On Windows PowerShell, quote `'-Djava.awt.headless=true'`. The experiment demo
 creates the specified directory and SQLite schema on first use. Relative paths
 are relative to the terminal's current directory. Each invocation adds two
 comparison records and keeps earlier history; the 12-row batch is session-only.
-The current desktop window does not create a database or save automatically.
+The desktop app opens `data/maze-history.db` by default and initializes its schema
+in the background. Save is explicit. To select another file, launch
+`java -jar maze-visualizer.jar --database data/my-history.db`. The history tab
+shows the absolute location; use the same path after restarting.
 
 The JAR contains the SQLite JDBC driver and schema, so running it needs no
 dependency download. Native SQLite libraries are extracted by the driver to the
@@ -58,6 +66,8 @@ java -jar target\maze-visualizer.jar
 - `validation/`: build logs, JUnit XML/text reports, algorithm/integration
   checks, real JVM restart checks, and an extracted-source rebuild and headless
   launch. These are automated evidence, not a teammate's manual GUI sign-off.
+- `validation/ui-rendered/`: comparison, history, batch and maximum-grid views
+  rendered from the actual Swing components during tests; not native screenshots.
 - `docs/`: proposal, module handoffs, release checklist and contribution evidence.
 - `SHA256SUMS`: SHA-256 of each other included file. On macOS run
   `shasum -a 256 -c SHA256SUMS`; on Linux run `sha256sum -c SHA256SUMS`.
@@ -67,7 +77,8 @@ java -jar target\maze-visualizer.jar
 Tested automated environments are recorded per package. CI uses Linux with
 Java 21 and 25. Windows commands are supplied but Windows execution and desktop
 interaction require a member's verification. See `docs/release-checklist.md`
-for the remaining acceptance steps and `docs/contributions.md` for ownership.
+for the remaining acceptance steps, `docs/contributions.md` for ownership and
+`docs/presentation.md` for the prepared demo and presentation script.
 
 Dependencies and references are documented in the source README and `pom.xml`;
 the source Maven Wrapper and bundled SQLite driver retain their license files.

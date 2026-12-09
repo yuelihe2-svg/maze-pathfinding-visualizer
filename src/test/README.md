@@ -25,6 +25,11 @@ are under `resources/fixtures/v1/`.
   graceful close, and exceptional completions.
 - `BatchTableModelTest`: zero-valued successful metrics versus absent metrics
   for pending, cancelled, and unreachable rows.
+- `ComparisonPlaybackTest`: all 12 ordered algorithm pairs, unequal completion,
+  one shared clock, pause/step/speed/reset, no path, errors and historical views.
+- `VisualizerPanelTest`: real Swing components on the EDT exercise generation,
+  editing, comparison, playback, save/reopen/load/rerun, pagination/sorting,
+  batch conflicts, stale callbacks, database recovery/retry and shutdown.
 
 `Fixtures.oracle` uses Bellman-Ford-style repeated edge relaxation, without the
 production search engine, neighbor helper, queue, or heuristic. It independently
@@ -33,5 +38,7 @@ every successful route. Algorithm agreement alone is not the correctness oracle.
 
 See [E1/E2 expected answers and local results](../../docs/e1-e2-validation.md)
 and [E4/E5 validation evidence](../../docs/e4-e5-handoff.md#validation-evidence-and-remaining-integration).
-The suite has 183 tests. Full dual-panel/history GUI acceptance and release
-checks remain part of E3/E6.
+The suite has 210 tests. `target/test-artifacts/` contains headless rendered
+comparison/history/batch/maximum-grid views, bundled as `validation/ui-rendered/`.
+These tests do not replace native desktop input checks or the team's release
+sign-off. See [E3 evidence](../../docs/e3-handoff.md).
