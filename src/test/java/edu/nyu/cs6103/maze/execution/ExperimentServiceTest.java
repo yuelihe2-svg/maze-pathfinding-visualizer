@@ -203,6 +203,59 @@ class ExperimentServiceTest {
         } finally { release.countDown(); service.close(); }
     }
 
+    @Test void configuredBatchLargerThanQueueRunsEveryAlgorithmOnTheSameSnapshots() throws Exception {
+        var samples = BatchPlan.parse("11,31,51", "1,2,3", "0,0.25", BatchPlan.Terrain.BOTH).generate(() -> false);
+        var done = new CompletableFuture<SessionUpdate>(); AtomicInteger active = new AtomicInteger(), maximum = new AtomicInteger();
+        try (var service = new ExperimentService(Runnable::run, (algorithm, map, options) -> {
+            maximum.accumulateAndGet(active.incrementAndGet(), Math::max);
+            try { assertFalse(SwingUtilities.isEventDispatchThread()); return algorithm.search(map, options); }
+            finally { active.decrementAndGet(); }
+        })) {
+            service.startBatch(samples, update -> { if (update.finished()) { done.complete(update); } });
+            var update = done.get(5, TimeUnit.SECONDS); assertEquals(144, update.completedCount());
+            assertTrue(maximum.get() <= 2); assertEquals(144, update.runs().size());
+            var seen = new HashSet<String>();
+            for (int row = 0; row < update.runs().size(); row++) {
+                var run = update.runs().get(row); assertSame(samples.get(row / 4).snapshot(), run.snapshot());
+                assertTrue(seen.add(run.mapId() + "/" + run.algorithm()));
+                assertEquals(SearchOutcome.FOUND, run.result().orElseThrow().outcome());
+                assertTrue(run.result().orElseThrow().steps().isEmpty());
+            }
+        }
+    }
+
+    @Test void cancellingLargeBatchStopsConsumersBeforeUnclaimedRowsAndAllowsNewWork() throws Exception {
+        var samples = BatchPlan.parse("11", "1,2,3,4,5", "0,0.5", BatchPlan.Terrain.BOTH).generate(() -> false);
+        CountDownLatch entered = new CountDownLatch(2), release = new CountDownLatch(1);
+        AtomicInteger calls = new AtomicInteger(); var fresh = new CompletableFuture<SessionUpdate>();
+        try (var service = new ExperimentService(Runnable::run, (algorithm, map, options) -> {
+            if (calls.incrementAndGet() <= 2) { entered.countDown(); awaitIgnoringInterrupt(release); }
+            return algorithm.search(map, false, () -> false);
+        })) {
+            service.startBatch(samples, update -> { }); assertTrue(entered.await(5, TimeUnit.SECONDS)); service.cancel();
+            var cancelled = service.current().orElseThrow(); assertTrue(cancelled.finished()); assertEquals(0, cancelled.completedCount());
+            assertEquals(80, cancelled.runs().size());
+            assertTrue(cancelled.runs().stream().allMatch(run -> run.result().orElseThrow().outcome() == SearchOutcome.CANCELLED));
+            service.startComparison(SampleMaps.weightedDetour(), Algorithm.BFS, Algorithm.ASTAR,
+                    update -> { if (update.finished()) { fresh.complete(update); } });
+            release.countDown(); assertEquals(6, fresh.get(5, TimeUnit.SECONDS).comparison().right().pathCost().orElseThrow());
+            assertEquals(4, calls.get(), "Cancelled consumers must not claim any of the remaining 78 rows");
+        } finally { release.countDown(); }
+    }
+
+    @Test void invalidBatchDoesNotReplaceTheCurrentSession() throws Exception {
+        var done = new CompletableFuture<SessionUpdate>();
+        try (var service = new ExperimentService(Runnable::run)) {
+            long id = service.startSearch(SampleMaps.weightedDetour(), Algorithm.BFS, update -> { if (update.finished()) { done.complete(update); } });
+            done.get(5, TimeUnit.SECONDS);
+            assertThrows(IllegalArgumentException.class, () -> service.startBatch(List.of(), update -> { }));
+            var sample = SampleMaps.presets().getFirst();
+            assertThrows(IllegalArgumentException.class, () -> service.startBatch(List.of(sample, sample), update -> { }));
+            assertThrows(IllegalArgumentException.class, () -> service.startBatch(java.util.Collections.nCopies(201, sample), update -> { }));
+            assertEquals(id, service.current().orElseThrow().sessionId());
+        }
+    }
+
     private static List<Runnable> take(LinkedBlockingQueue<Runnable> delivery, int count) throws Exception {
         List<Runnable> tasks = new ArrayList<>();
         for (int i = 0; i < count; i++) {

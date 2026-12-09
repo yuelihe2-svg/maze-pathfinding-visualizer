@@ -2,7 +2,10 @@ package edu.nyu.cs6103.maze.ui;
 
 import edu.nyu.cs6103.maze.demo.DemoMaps;
 import edu.nyu.cs6103.maze.execution.ComparisonResult;
+import edu.nyu.cs6103.maze.execution.BatchPlan;
+import edu.nyu.cs6103.maze.execution.BatchReport;
 import edu.nyu.cs6103.maze.execution.ExperimentService;
+import edu.nyu.cs6103.maze.execution.SessionUpdate;
 import edu.nyu.cs6103.maze.model.Cell;
 import edu.nyu.cs6103.maze.model.GenerationSettings;
 import edu.nyu.cs6103.maze.model.GridModel;
@@ -19,9 +22,16 @@ import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
+import java.util.stream.Collectors;
 import javax.swing.*;
 
 /** EDT-owned desktop workflow; async callbacks never own mutable editor state. */
@@ -40,6 +50,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     final JSpinner rows = new JSpinner(new SpinnerNumberModel(9, 1, 51, 1));
     final JSpinner columns = new JSpinner(new SpinnerNumberModel(15, 1, 51, 1));
     final JTextField seed = new JTextField("2026", 10);
+    final JButton randomSeedButton = new JButton("Random seed");
     final JSpinner passages = new JSpinner(new SpinnerNumberModel(0.15, 0.0, 1.0, 0.05));
     final JCheckBox weighted = new JCheckBox("Weighted terrain", true);
     final JButton generateButton = new JButton("Generate"), clearButton = new JButton("Empty grid"), presetButton = new JButton("Load preset");
@@ -60,7 +71,16 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     final JTable historyTable = new JTable(historyModel);
     final BatchTableModel batchModel = new BatchTableModel();
     final JTable batchTable = new JTable(batchModel);
-    final JLabel batchMessage = new JLabel("Run all four algorithms on three fixed maps. Results stay in this session.");
+    final BatchSummaryTableModel summaryModel = new BatchSummaryTableModel();
+    final JTable summaryTable = new JTable(summaryModel);
+    final JTextField batchSizes = new JTextField("11,31,51", 15), batchSeeds = new JTextField("2026,2027,2028", 38);
+    final JTextField batchPassages = new JTextField("0,0.25", 9);
+    final JComboBox<BatchPlan.Terrain> batchTerrain = new JComboBox<>(BatchPlan.Terrain.values());
+    final JSpinner randomSeedCount = new JSpinner(new SpinnerNumberModel(3, 1, 50, 1));
+    final JButton randomBatchSeedsButton = new JButton("Randomize seeds"), configuredBatchButton = new JButton("Run configured batch");
+    final JButton exportBatchButton = new JButton("Export CSV");
+    final JLabel batchMessage = new JLabel("Configure generated maps or run the three fixed presets. Maximum 200 maps / 800 searches.");
+    final JTabbedPane batchViews = new JTabbedPane();
     final JTabbedPane tabs = new JTabbedPane();
     final ExperimentService execution = new ExperimentService();
     final HistoryService history;
@@ -69,25 +89,36 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     final GridPanel leftGrid = new GridPanel(model, this::paintCell), rightGrid = new GridPanel(model, this::paintCell);
     ComparisonResult comparison;
     SwingWorker<GridSnapshot, Void> generation;
+    SwingWorker<List<SampleMaps.Sample>, Void> batchPreparation;
+    SessionUpdate latestBatch;
+    private final ExecutorService fileWriter = Executors.newSingleThreadExecutor(task -> new Thread(task, "maze-export"));
+    private final BiFunction<BatchPlan, BooleanSupplier, List<SampleMaps.Sample>> batchGenerator;
     private long viewRevision, historyRevision;
     private int historyOffset;
-    private boolean closed, computing, loading, saving, batchRunning, historyLoading, historyReady, hasNext, adjustingChoices, savedCurrent;
+    private boolean closed, computing, loading, saving, batchRunning, historyLoading, historyReady, hasNext, adjustingChoices, savedCurrent, exporting;
 
     public VisualizerPanel(Path database) {
+        this(database, BatchPlan::generate);
+    }
+
+    VisualizerPanel(Path database, BiFunction<BatchPlan, BooleanSupplier, List<SampleMaps.Sample>> batchGenerator) {
         super(new BorderLayout(0, 10));
+        this.batchGenerator = java.util.Objects.requireNonNull(batchGenerator, "batchGenerator");
         history = new HistoryService(database);
         playback = new ComparisonPlayback(this::renderPlayback);
         ((JSpinner.DefaultEditor) rows.getEditor()).getTextField().setColumns(3);
         ((JSpinner.DefaultEditor) columns.getEditor()).getTextField().setColumns(3);
         passages.setEditor(new JSpinner.NumberEditor(passages, "0.00"));
         ((JSpinner.DefaultEditor) passages.getEditor()).getTextField().setColumns(4);
+        ((JSpinner.DefaultEditor) randomSeedCount.getEditor()).getTextField().setColumns(3);
+        batchTerrain.setSelectedItem(BatchPlan.Terrain.BOTH);
         rightChoice.setSelectedItem(Algorithm.ASTAR);
         setBorder(BorderFactory.createEmptyBorder(14, 18, 12, 18));
         setBackground(new Color(245, 247, 250));
         var header = new JPanel(); header.setLayout(new BoxLayout(header, BoxLayout.Y_AXIS));
         var title = new JLabel("Maze Pathfinding Visualizer"); title.setFont(title.getFont().deriveFont(Font.BOLD, 23f));
         header.add(row(title));
-        header.add(row(new JLabel("Rows"), rows, new JLabel("Columns"), columns, new JLabel("Seed"), seed,
+        header.add(row(new JLabel("Rows"), rows, new JLabel("Columns"), columns, new JLabel("Seed"), seed, randomSeedButton,
                 new JLabel("Extra passages"), passages, weighted));
         header.add(row(generateButton, clearButton, new JLabel("Preset"), presetChoice, presetButton,
                 new JLabel("Brush"), brushChoice, new JLabel("S = start   G = goal")));
@@ -120,20 +151,52 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         historyFooter.add(location, BorderLayout.SOUTH); historyPanel.add(historyFooter, BorderLayout.SOUTH); tabs.addTab("Saved comparisons", historyPanel);
 
         var batchPanel = new JPanel(new BorderLayout(0, 8)); batchPanel.setBorder(BorderFactory.createEmptyBorder(10, 8, 8, 8));
-        batchPanel.add(row(batchButton, batchMessage), BorderLayout.NORTH);
-        batchTable.setRowHeight(27); batchTable.getTableHeader().setReorderingAllowed(false); batchTable.getColumnModel().getColumn(0).setPreferredWidth(220);
-        batchPanel.add(tableScroll(batchTable), BorderLayout.CENTER);
-        batchPanel.add(new JLabel("Timing excludes playback and storage. Cancel work retains finished rows."), BorderLayout.SOUTH);
-        tabs.addTab("Preset batch", batchPanel); add(tabs, BorderLayout.CENTER);
+        var batchHeader = new JPanel(); batchHeader.setLayout(new BoxLayout(batchHeader, BoxLayout.Y_AXIS));
+        batchHeader.add(row(new JLabel("Sizes (e.g. 11,31x21)"), batchSizes, new JLabel("Extra passages"), batchPassages,
+                new JLabel("Terrain"), batchTerrain));
+        batchHeader.add(row(new JLabel("Seeds"), batchSeeds, new JLabel("Random count"), randomSeedCount, randomBatchSeedsButton));
+        batchHeader.add(row(configuredBatchButton, batchButton, exportBatchButton));
+        batchHeader.add(row(batchMessage)); batchPanel.add(batchHeader, BorderLayout.NORTH);
+        batchTable.setRowHeight(27); batchTable.getTableHeader().setReorderingAllowed(false); batchTable.getColumnModel().getColumn(0).setPreferredWidth(160);
+        batchTable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        for (int index = 1; index < batchTable.getColumnCount(); index++) { batchTable.getColumnModel().getColumn(index).setPreferredWidth(index == 9 ? 155 : 90); }
+        batchTable.getColumnModel().getColumn(7).setPreferredWidth(55); batchTable.getColumnModel().getColumn(8).setPreferredWidth(55);
+        summaryTable.setRowHeight(27); summaryTable.setAutoCreateRowSorter(true); summaryTable.setAutoResizeMode(JTable.AUTO_RESIZE_OFF);
+        for (int index = 0; index < summaryTable.getColumnCount(); index++) { summaryTable.getColumnModel().getColumn(index).setPreferredWidth(index == 0 || index == 10 ? 175 : 95); }
+        summaryTable.setDefaultRenderer(Double.class, new javax.swing.table.DefaultTableCellRenderer() {
+            @Override protected void setValue(Object value) {
+                setHorizontalAlignment(SwingConstants.RIGHT); setText(value == null ? "—" : String.format(Locale.ROOT, "%.3f", value));
+            }
+        });
+        batchViews.addTab("Run details", tableScroll(batchTable)); batchViews.addTab("Summary by condition", tableScroll(summaryTable));
+        batchPanel.add(batchViews, BorderLayout.CENTER);
+        batchPanel.add(new JLabel("<html>Found % = found / (found + no path). Cancelled, errors and pending are excluded; cost/moves average successful paths only.<br>Generated mazes are connected. Timings are descriptive, not a speed ranking. Export the selected table before closing.</html>"), BorderLayout.SOUTH);
+        tabs.addTab("Batch experiments", batchPanel); add(tabs, BorderLayout.CENTER);
         status.setBorder(BorderFactory.createEmptyBorder(3, 0, 0, 0)); add(status, BorderLayout.SOUTH);
 
         leftGrid.getAccessibleContext().setAccessibleName("Left algorithm maze"); rightGrid.getAccessibleContext().setAccessibleName("Right algorithm maze");
         seed.setToolTipText("A signed 64-bit integer; identical settings reproduce the same maze.");
+        randomSeedButton.setToolTipText("Choose a new seed, then Generate. The displayed value can be reused later.");
+        batchSeeds.setToolTipText("Comma-separated signed 64-bit seeds. The same seeds are used for every size and terrain condition.");
+        batchSizes.setToolTipText("Comma-separated sizes: 11 means 11×11; 31x21 means 31 rows × 21 columns. Dimensions 1–51.");
+        batchPassages.setToolTipText("Comma-separated probabilities from 0 to 1; each is a separate experimental condition.");
+        exportBatchButton.setToolTipText("Export the currently selected results table, including cancelled/error outcomes. Runs CSV includes seeds.");
         passages.setToolTipText("Probability from 0 to 1 of opening additional passages.");
         brushChoice.setToolTipText("Click or drag on either grid. Editing clears both previous results.");
         speed.getAccessibleContext().setAccessibleName("Shared playback speed");
         compareButton.addActionListener(event -> compare()); cancelButton.addActionListener(event -> cancelWork());
         generateButton.addActionListener(event -> generate()); clearButton.addActionListener(event -> emptyGrid()); presetButton.addActionListener(event -> loadPreset());
+        randomSeedButton.addActionListener(event -> {
+            String value; do { value = Long.toString(BatchPlan.randomSeeds(1).getFirst()); } while (value.equals(seed.getText().strip()));
+            seed.setText(value); status.setText("Random seed " + value + " selected. Generate to apply it.");
+        });
+        randomBatchSeedsButton.addActionListener(event -> {
+            try {
+                randomSeedCount.commitEdit(); batchSeeds.setText(BatchPlan.randomSeeds((int) randomSeedCount.getValue()).stream().map(String::valueOf).collect(Collectors.joining(",")));
+                status.setText("Random seeds selected. Run configured batch to compare the same maps across algorithms.");
+            } catch (Exception failure) { status.setText("Check random seed count: " + message(failure)); }
+        });
+        configuredBatchButton.addActionListener(event -> prepareBatch()); exportBatchButton.addActionListener(event -> chooseBatchExport());
         leftChoice.addActionListener(event -> selectionChanged()); rightChoice.addActionListener(event -> selectionChanged());
         playButton.addActionListener(event -> {
             if (playback.playing()) { playback.pause(); status.setText("Playback paused. Step advances each unfinished algorithm once."); }
@@ -171,7 +234,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
                 ? "Choose two different algorithms." : "Algorithm changed. Compare to compute new traces."); }
     }
     void paintCell(Cell cell) {
-        if (batchRunning) { status.setText("Cancel the preset batch before editing."); return; }
+        if (batchRunning) { status.setText("Cancel the batch before editing."); return; }
         try {
             Brush brush = (Brush) brushChoice.getSelectedItem();
             boolean changed = switch (brush) {
@@ -245,20 +308,66 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         refreshControls();
     }
     private void cancelWork() {
-        if (batchRunning) { execution.cancel(); } else { invalidateView("Work cancelled. No old result will replace this map."); }
+        if (batchPreparation != null) {
+            batchPreparation.cancel(true); batchPreparation = null; batchRunning = false;
+            batchMessage.setText("Preparation cancelled. Previous results, if any, are retained."); status.setText(batchMessage.getText()); refreshControls();
+        } else if (batchRunning) { execution.cancel(); } else { invalidateView("Work cancelled. No old result will replace this map."); }
     }
     private void runBatch() {
         invalidateView("Running preset batch..."); batchRunning = true; tabs.setSelectedIndex(2);
         try {
-            execution.startPresetBatch(update -> {
-                if (closed) { return; }
-                batchModel.update(update); batchRunning = !update.finished();
-                String text = (update.cancelled() ? "Cancelled" : update.finished() ? "Complete" : "Running")
-                        + " · " + update.completedCount() + "/" + update.runs().size() + " completed rows";
-                batchMessage.setText(text); status.setText("Preset batch: " + text); refreshControls();
-            });
+            execution.startPresetBatch(this::updateBatch);
         } catch (RuntimeException failure) { batchRunning = false; status.setText(message(failure)); }
         refreshControls();
+    }
+    private void prepareBatch() {
+        try {
+            var plan = BatchPlan.parse(batchSizes.getText(), batchSeeds.getText(), batchPassages.getText(), (BatchPlan.Terrain) batchTerrain.getSelectedItem());
+            invalidateView("Preparing " + plan.mapCount() + " reproducible maps..."); batchRunning = true; tabs.setSelectedIndex(2);
+            batchMessage.setText(status.getText()); long revision = viewRevision;
+            batchPreparation = new SwingWorker<>() {
+                @Override protected List<SampleMaps.Sample> doInBackground() { return batchGenerator.apply(plan, this::isCancelled); }
+                @Override protected void done() {
+                    if (closed || revision != viewRevision || batchPreparation != this) { return; }
+                    batchPreparation = null;
+                    try { execution.startBatch(get(), VisualizerPanel.this::updateBatch); }
+                    catch (Exception failure) { batchRunning = false; batchMessage.setText("Preparation failed: " + message(failure)); status.setText(batchMessage.getText()); }
+                    refreshControls();
+                }
+            };
+            batchPreparation.execute(); refreshControls();
+        } catch (RuntimeException failure) { status.setText("Invalid batch: " + message(failure)); }
+    }
+    private void updateBatch(SessionUpdate update) {
+        if (closed) { return; }
+        latestBatch = update; batchModel.update(update); summaryModel.update(update); batchRunning = !update.finished();
+        String text = (update.cancelled() ? "Cancelled" : update.finished() ? "Complete" : "Running")
+                + " · " + update.completedCount() + "/" + update.runs().size() + " completed rows · " + update.runs().size() / 4 + " maps";
+        batchMessage.setText(text); status.setText("Batch: " + text); refreshControls();
+    }
+    private void chooseBatchExport() {
+        var chooser = new JFileChooser(); boolean summary = batchViews.getSelectedIndex() == 1;
+        chooser.setSelectedFile(new java.io.File(summary ? "maze-batch-summary.csv" : "maze-batch-runs.csv"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) { return; }
+        Path file = chooser.getSelectedFile().toPath();
+        if (Files.exists(file) && JOptionPane.showConfirmDialog(this, "Replace " + file.getFileName() + "?", "Replace CSV",
+                JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) { return; }
+        exportBatch(file, summary);
+    }
+    void exportBatch(Path file, boolean summary) {
+        if (closed || exporting || batchRunning || latestBatch == null || !latestBatch.finished()) { return; }
+        SessionUpdate captured = latestBatch; long revision = viewRevision;
+        exporting = true; status.setText("Exporting batch CSV..."); refreshControls();
+        fileWriter.execute(() -> {
+            String outcome;
+            try { BatchReport.writeCsv(file, captured, summary); outcome = "Exported " + file.toAbsolutePath(); }
+            catch (Exception failure) { outcome = "Could not export CSV: " + message(failure); }
+            String notification = outcome;
+            SwingUtilities.invokeLater(() -> {
+                if (closed) { return; } exporting = false;
+                if (revision == viewRevision) { status.setText(notification); } refreshControls();
+            });
+        });
     }
     private void renderPlayback() {
         if (playback.loaded()) {
@@ -345,8 +454,11 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         boolean busy = computing || generation != null || loading || batchRunning;
         compareButton.setEnabled(!closed && !busy && leftChoice.getSelectedItem() != rightChoice.getSelectedItem()); compareButton.setText(playback.historical() ? "Rerun" : "Compare");
         cancelButton.setEnabled(!closed && busy); batchButton.setEnabled(!closed && !busy);
+        configuredBatchButton.setEnabled(!closed && !busy);
+        exportBatchButton.setEnabled(!closed && !batchRunning && !exporting && latestBatch != null && latestBatch.finished());
+        for (var control : new JComponent[]{batchSizes, batchSeeds, batchPassages, batchTerrain, randomSeedCount, randomBatchSeedsButton}) { control.setEnabled(!closed && !batchRunning); }
         for (var control : new JComponent[]{brushChoice, presetButton, presetChoice, clearButton, leftChoice, rightChoice}) { control.setEnabled(!closed && !batchRunning); }
-        for (var control : new JComponent[]{generateButton, rows, columns, seed, passages, weighted}) { control.setEnabled(!closed && !batchRunning && generation == null); }
+        for (var control : new JComponent[]{generateButton, rows, columns, seed, randomSeedButton, passages, weighted}) { control.setEnabled(!closed && !batchRunning && generation == null); }
         playButton.setText(playback.playing() ? "Pause" : "Play");
         playButton.setEnabled(!closed && !busy && playback.canAdvance()); stepButton.setEnabled(!closed && !busy && playback.canAdvance()); finishButton.setEnabled(!closed && !busy && playback.canAdvance());
         resetButton.setEnabled(!closed && !busy && playback.loaded() && !playback.historical()); saveButton.setText(saving ? "Saving..." : "Save comparison");
@@ -363,6 +475,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     @Override public void close() {
         if (closed) { return; } closed = true; viewRevision++; historyRevision++;
         if (generation != null) { generation.cancel(true); }
-        playback.close(); execution.close(); history.close(); refreshControls();
+        if (batchPreparation != null) { batchPreparation.cancel(true); }
+        playback.close(); execution.close(); history.close(); fileWriter.shutdown(); refreshControls();
     }
 }

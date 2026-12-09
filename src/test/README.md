@@ -18,7 +18,12 @@ are under `resources/fixtures/v1/`.
 - `GridPanelIntegrationTest`: headless EDT smoke test for all four algorithms'
   overlays, editor painting, tooltips, and maximum-size map replacement.
 - `ExperimentServiceTest`: bounded search concurrency, cancellation, queued and
-  late callback rejection, comparison outcomes, and metrics-only preset batches.
+  late callback rejection, comparison outcomes, preset batches and plans larger
+  than the executor queue, with no lost rows or post-cancellation claims.
+- `BatchPlanTest`: dimensions/seed/probability parsing, Cartesian products,
+  exact regeneration, distinct random seeds, limits and cancellation.
+- `BatchReportTest`: per-condition statistics, explicit denominators, absent
+  metrics, exact 64-bit seeds, CSV quoting/UTF-8 and failed-export cleanup.
 - `ComparisonRepositoryTest`: exact file-backed reload, append-only history,
   map versions, all outcomes, foreign keys, and transaction rollback.
 - `HistoryServiceTest`: database work off the EDT, bounded queue rejection,
@@ -29,7 +34,8 @@ are under `resources/fixtures/v1/`.
   one shared clock, pause/step/speed/reset, no path, errors and historical views.
 - `VisualizerPanelTest`: real Swing components on the EDT exercise generation,
   editing, comparison, playback, save/reopen/load/rerun, pagination/sorting,
-  batch conflicts, stale callbacks, database recovery/retry and shutdown.
+  batch conflicts, stale callbacks, database recovery/retry and shutdown;
+  random-seed generation, configured batches, CSV export/retry/close and layout.
 
 `Fixtures.oracle` uses Bellman-Ford-style repeated edge relaxation, without the
 production search engine, neighbor helper, queue, or heuristic. It independently
@@ -38,7 +44,8 @@ every successful route. Algorithm agreement alone is not the correctness oracle.
 
 See [E1/E2 expected answers and local results](../../docs/e1-e2-validation.md)
 and [E4/E5 validation evidence](../../docs/e4-e5-handoff.md#validation-evidence-and-remaining-integration).
-The suite has 210 tests. `target/test-artifacts/` contains headless rendered
-comparison/history/batch/maximum-grid views, bundled as `validation/ui-rendered/`.
+The suite has 236 tests. `target/test-artifacts/` contains headless rendered
+comparison/history/batch/maximum-grid/configured-batch/summary views, bundled
+as `validation/ui-rendered/`.
 These tests do not replace native desktop input checks or the team's release
 sign-off. See [E3 evidence](../../docs/e3-handoff.md).

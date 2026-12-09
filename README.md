@@ -10,6 +10,7 @@ Dijkstra, and A* on editable weighted mazes.
 - [E1/E2 中文接入指南](docs/e1-e2-quickstart.md): runnable example and E3/E4/E5 integration checklist.
 - [E4/E5 integration guide](docs/e4-e5-handoff.md): bounded workers, cancellation, preset batches, and transactional SQLite history.
 - [E3 interface and acceptance](docs/e3-handoff.md): complete desktop workflow, playback, history, and UI test evidence.
+- [Configurable experiments](docs/batch-experiments.md): random seeds, size/terrain sweeps, grouped statistics and CSV export.
 - [Validation evidence](docs/e1-e2-validation.md): fixtures F1-F6, independent correctness checks, and measured optimization results.
 - [Backlog](docs/backlog.md): workstreams and integration order.
 - [Candidate packaging and release checklist](docs/release-checklist.md): one-command distribution, evidence, and remaining D1-D7 gates.
@@ -73,21 +74,25 @@ See the release checklist for the remaining GUI and team acceptance gates.
 3. Click or drag on either grid with wall, terrain **1/3/5**, start or goal
    brushes. Edits stop replay, cancel work, and clear both old results.
 4. Set rows/columns (1–51), seed, passage probability and terrain, then
-   **Generate**. **Empty grid** uses the selected size. **Load preset** provides
+   **Generate**; **Random seed** fills a new seed that can be copied and reused.
+   **Empty grid** uses the selected size. **Load preset** provides
    fixed examples, including a weighted detour and an unreachable map.
 5. Give a computed comparison a name and **Save comparison**. In **Saved
    comparisons**, inspect metrics/versions, page or sort results, and **Load
    selected**. Loaded paths/metrics are historical; **Rerun selected** computes
    new replay data. Saving the rerun appends history and keeps the original.
-6. In **Preset batch**, run all four algorithms on three maps. **Cancel work**
-   retains completed rows and marks unfinished rows cancelled. Interactive
-   controls are disabled during a batch; batch results stay in this session.
+6. In **Batch experiments**, enter sizes, seeds, passage probabilities and
+   terrain modes, then **Run configured batch**. Defaults produce 36 maps and
+   144 searches. **Randomize seeds** fills a reusable list; **Run preset batch**
+   retains the original 12-row example. Inspect **Summary by condition** and
+   **Export CSV** for either table. **Cancel work** retains completed outcomes;
+   interactive controls are disabled during a batch. Export before closing.
 
 Both grids share one editor model and consume immutable snapshots. Generation,
 search and storage run off the EDT. Moves are NESW and charge the entered cell, excluding start.
 BFS minimizes moves; Dijkstra/A* minimize cost; DFS promises a valid route.
 All algorithms support deterministic replay steps, metrics-only execution, and
-cancellation. The suite has **210 tests**, including independent path and optimum
+cancellation. The suite has **236 tests**, including independent path and optimum
 checks; see the linked validation evidence for limits.
 
 | Owner | GitHub | Completed / remaining work |
@@ -100,8 +105,9 @@ checks; see the linked validation evidence for limits.
 SQLite JDBC **3.54.1.0** is bundled. `HistoryService` initializes and accesses the
 database on a bounded background worker. Each save atomically records an immutable
 map version, a comparison session, and both results. Reload restores exact maps,
-paths, metrics, timestamps, and stored versions; traces stay in memory. CSV export
-and custom batch sets are optional.
+paths, metrics, timestamps, and stored versions; traces stay in memory. Configured
+batches and CSV export are available; batch results remain separate from SQLite
+comparison history.
 
 ## Layout and contracts
 

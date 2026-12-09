@@ -17,3 +17,8 @@ those changes; confirm individual contributions against the actual commits.
 Shared contracts and final integration require all three members. A planned
 reviewer is not a recorded approval. The release checklist tracks the outstanding
 reviews and presentation work.
+
+The subsequent configurable-experiment extension is in Boqing's workstream:
+random seed controls, `BatchPlan`, bounded consumers, grouped `BatchReport`
+statistics, CSV export and 26 additional automated checks. The original planned
+ownership and pending teammate reviews are unchanged.

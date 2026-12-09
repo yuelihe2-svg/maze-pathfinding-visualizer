@@ -2,7 +2,7 @@
 
 Boqing coordinates packaging and evidence. All required E1-E5 functionality is
 implemented, including E3's synchronized playback and history controls. The
-210-test suite covers the integrated component workflow. A package passing
+236-test suite covers the integrated component workflow and configurable batches. A package passing
 automated checks is a candidate; D1-D7 still require the native desktop evidence
 and actual member reviews listed below.
 
@@ -77,6 +77,12 @@ expected answers, timing and technical questions. Demo order: Yueli explains the
 editing, shared controls and unequal completion; Boqing demonstrates cancellation,
 save/restart/load/rerun and preset batches. Rehearse the sequence on one candidate
 before recording presentation material.
+
+The configurable-batch extension adds 36-map/144-search CSV evidence at
+`validation/batch/`, and two further component renders. Manual acceptance should
+also exercise Random seed, Randomize seeds, configured runs, summary denominators
+and the CSV file chooser/overwrite prompt. Automated exports and statistics have
+passed; native chooser interaction remains pending. See [experiment details](batch-experiments.md).
 
 Final sign-off: **pending** for Yueli, Huixi and Boqing. Record names, date, full
 commit, package SHA-256, review evidence and any non-blocking limitations here

@@ -42,6 +42,7 @@ public final class ExperimentService implements AutoCloseable {
         final AtomicBoolean cancelled = new AtomicBoolean();
         final Consumer<SessionUpdate> listener;
         long revision;
+        int nextRun;
 
         Session(long id, SessionUpdate.Mode mode, List<SessionUpdate.Run> runs, Consumer<SessionUpdate> listener) {
             this.id = id;
@@ -91,8 +92,20 @@ public final class ExperimentService implements AutoCloseable {
     }
 
     public long startPresetBatch(Consumer<SessionUpdate> listener) {
+        return startBatch(SampleMaps.presets(), listener);
+    }
+
+    public long startBatch(List<SampleMaps.Sample> samples, Consumer<SessionUpdate> listener) {
+        samples = List.copyOf(samples);
+        if (samples.isEmpty() || samples.size() > BatchPlan.MAX_MAPS) {
+            throw new IllegalArgumentException("A batch needs 1–" + BatchPlan.MAX_MAPS + " maps.");
+        }
+        var ids = new java.util.HashSet<String>();
         List<SessionUpdate.Run> runs = new ArrayList<>();
-        for (SampleMaps.Sample sample : SampleMaps.presets()) {
+        for (SampleMaps.Sample sample : samples) {
+            if (sample.id() == null || sample.id().isBlank() || !ids.add(sample.id())) {
+                throw new IllegalArgumentException("Batch map IDs must be nonempty and unique.");
+            }
             for (Algorithm algorithm : Algorithm.values()) {
                 runs.add(pending(sample.id(), sample.snapshot(), algorithm));
             }
@@ -115,10 +128,9 @@ public final class ExperimentService implements AutoCloseable {
         Session session = new Session(++nextSessionId, mode, runs, listener);
         current = session; // Invalidate old callbacks before interrupting their work.
         if (previous != null) { cancelTasks(previous); }
-        for (int index = 0; index < runs.size(); index++) {
-            int row = index;
-            SessionUpdate.Run input = runs.get(index);
-            session.tasks.add(new FutureTask<>(() -> { execute(session, row, input); return null; }));
+        // Two consumers drain a bounded plan instead of enqueuing hundreds of search jobs.
+        for (int index = 0; index < Math.min(MAX_SEARCH_WORKERS, runs.size()); index++) {
+            session.tasks.add(new FutureTask<>(() -> { consume(session); return null; }));
         }
         publish(session);
         for (int index = 0; index < session.tasks.size(); index++) {
@@ -126,11 +138,31 @@ public final class ExperimentService implements AutoCloseable {
             try {
                 workers.execute(session.tasks.get(index));
             } catch (RejectedExecutionException rejected) {
-                finish(session, index, SearchResult.error(runs.get(index).algorithm(),
-                        "Search queue is full; cancel existing work and try again."));
+                for (FutureTask<Void> task : session.tasks) { task.cancel(true); workers.remove(task); }
+                for (int row = 0; row < session.runs.size(); row++) {
+                    SessionUpdate.Run run = session.runs.get(row);
+                    if (run.result().isEmpty()) {
+                        session.runs.set(row, new SessionUpdate.Run(run.mapId(), run.snapshot(), run.algorithm(),
+                                Optional.of(SearchResult.error(run.algorithm(), "Search queue is unavailable; try again."))));
+                    }
+                }
+                publish(session); break;
             }
         }
         return session.id;
+    }
+
+    private void consume(Session session) {
+        while (true) {
+            int index; SessionUpdate.Run run;
+            synchronized (this) {
+                if (closed || current != session || session.cancelled.get() || Thread.currentThread().isInterrupted()
+                        || session.nextRun >= session.runs.size()) { return; }
+                index = session.nextRun++; run = session.runs.get(index);
+                if (run.result().isPresent()) { continue; }
+            }
+            execute(session, index, run);
+        }
     }
 
     private void execute(Session session, int index, SessionUpdate.Run run) {
@@ -150,7 +182,7 @@ public final class ExperimentService implements AutoCloseable {
     }
 
     private synchronized void finish(Session session, int index, SearchResult result) {
-        if (closed || current != session || session.cancelled.get()) { return; }
+        if (closed || current != session || session.cancelled.get() || session.runs.get(index).result().isPresent()) { return; }
         SessionUpdate.Run run = session.runs.get(index);
         session.runs.set(index, new SessionUpdate.Run(run.mapId(), run.snapshot(), run.algorithm(), Optional.of(result)));
         publish(session);

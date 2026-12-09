@@ -30,6 +30,8 @@ E1.1-E6.3 and D1-D7 criteria.
 - E4: two search workers, a bounded pending queue, authoritative session IDs,
   cancellation, stale-callback rejection, and a 12-row metrics-only preset batch.
   The integrated interface uses the service for both comparisons and batches.
+  An extension adds generated size/seed/terrain/passage sweeps, grouped statistics
+  and CSV export with a bounded 200-map plan; see [batch experiments](batch-experiments.md).
 - E5: bounded asynchronous database access, versioned lossless snapshots, atomic
   comparison saves, history pages, and reload APIs. Automated checks cover
   reopening, reruns, hidden terrain, NULL metrics, SQL/runtime rollback, and
@@ -60,5 +62,7 @@ See the README for current contracts and the next increment for each owner.
 | December 16-18 | Release checks, demo rehearsal, packaging and submission |
 
 These are plans, not evidence of completion. Update progress with actual tests,
-reviews, and remaining defects. CSV export and arbitrary batch selection remain
-optional until the required core is complete.
+reviews, and remaining defects. The proposal's optional CSV/configurable-batch
+extension is now implemented for generated map sets; the proposal PDF remains
+the original scope document. Importing arbitrary external map collections is not
+part of this extension.
