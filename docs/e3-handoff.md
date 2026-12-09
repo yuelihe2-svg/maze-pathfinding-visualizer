@@ -23,11 +23,27 @@ immutable snapshot. Playback is enabled only when both outcomes are ready.
 Play/Pause, Step, speed, Reset replay and Show result act on both panels. One
 finished panel retains its route and counters while the other continues.
 
+The **Replay** slider seeks both algorithms on the shared step clock and shows
+the current step out of the longer trace. Seeking pauses playback; Play resumes
+from that point. Moving backwards reconstructs visited cells, frontier membership,
+distance updates and the current cell. A final path is shown only once that side
+has completed. Stored historical comparisons have no trace, so the slider stays
+disabled until a rerun.
+
 Both grids edit the same model. Wall, terrain and endpoint brushes apply on
 either side. Editing invalidates queued/running searches, cancels generation or
 pending view loads, stops playback, and clears overlays. Rows/columns accept
 1–51; generation uses a signed 64-bit seed, extra-passage probability 0–1 and an
 optional weighted-terrain setting. Repeating these settings reproduces the map.
+
+**Eraser · 1** removes walls and weighted terrain, restoring cost 1 without moving
+the start or goal. **Undo/Redo** retains up to 100 map changes: each mouse drag is
+one change, and endpoint moves, generated maps, empty grids and loaded maps are
+also reversible. Snapshots preserve hidden terrain and generation metadata.
+Making a new change after undo discards redo; no-op or rejected edits do not.
+Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z operate on map edits while focus is outside text
+inputs (Ctrl+Y is also available on Windows/Linux). Undo/redo stops replay and
+invalidates work just like painting. These controls are disabled during a batch.
 
 History is paginated (25 entries), sortable, and shows map IDs, names, timestamps,
 algorithm versions, outcomes, moves, costs, explored counts and computation time.
@@ -69,8 +85,9 @@ callbacks, and lets accepted database operations drain.
 
 ## Automated acceptance evidence
 
-The complete suite passes **236 tests**: the original 210 integrated checks plus
-26 configurable-batch, random-seed, statistics and export checks. Evidence is
+The complete suite passes **254 tests**: the original 210 integrated checks plus
+26 configurable-batch, random-seed, statistics and export checks, and 18 editor
+undo/redo, eraser and replay-seeking checks. Evidence is
 regenerated per candidate. See [the experiment guide](batch-experiments.md) for
 the expanded batch tab and editor Random seed button.
 

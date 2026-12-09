@@ -151,7 +151,7 @@ separately. Batch results have no automatic persistence path.
 
 ## Validation evidence and remaining integration
 
-The integrated Java 21 build passes **236 tests**, including the original 25
+The integrated Java 21 build passes **254 tests**, including the original 25
 E4/E5 checks below and added large-batch, plan, report and UI/export checks:
 
 | Coverage | Evidence |
