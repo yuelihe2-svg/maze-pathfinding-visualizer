@@ -11,6 +11,8 @@ Dijkstra, and A* on editable weighted mazes.
 - [E4/E5 integration guide](docs/e4-e5-handoff.md): bounded workers, cancellation, preset batches, and transactional SQLite history.
 - [Validation evidence](docs/e1-e2-validation.md): fixtures F1-F6, independent correctness checks, and measured optimization results.
 - [Backlog](docs/backlog.md): workstreams and integration order.
+- [Candidate packaging and release checklist](docs/release-checklist.md): one-command distribution, evidence, and remaining D1-D7 gates.
+- [Contribution evidence](docs/contributions.md): module ownership, implementation links, and outstanding reviews.
 
 ## Build and run
 
@@ -51,9 +53,12 @@ This appends two comparison records and runs a 12-row session-only batch. Reusin
 the database retains previous history. Desktop save/load/history controls are
 part of the remaining E3 integration; the persistence APIs are ready to use.
 
-The CI workflow builds, tests, and runs that packaged demo on Java 21 and 25 for
-PRs into `dev`/`prod` and pushes to those branches. It does not deploy releases
-or change branch-protection settings.
+The CI workflow builds and tests on Java 21 and 25, checks persistence across
+separate JVM launches, and rebuilds the extracted source. It uploads candidate
+ZIPs with source, JAR, logs, test reports, commit identity and SHA-256 values.
+From a clean committed checkout, create the same package locally with
+`java tools/PackageRelease.java`; output is under `target/release/`.
+See the release checklist for the remaining GUI and team acceptance gates.
 
 ## Try the current app
 
@@ -80,7 +85,7 @@ checks; see the linked validation evidence for limits.
 | Yueli He (`yh6415`) | [yuelihe2-svg](https://github.com/yuelihe2-svg) | E1/E2 implemented and tested; shared-contract review and integration remain. |
 | Huixi Cao (`hc4839`) | [April-48](https://github.com/April-48) | E3: size/generator controls and synchronized dual-panel Play/Pause/Step/Speed/Reset. |
 | Boqing Xin (`bx2229`) | [jay-den-21](https://github.com/jay-den-21) | E4/E5 implemented and tested: bounded execution, preset batches, transactional SQLite save/reload/history; E3 consuming-UI integration and peer review remain. |
-| All; Boqing coordinates | — | E6: full-system acceptance, manual GUI checks, clean-checkout setup, and release demo. |
+| All; Boqing coordinates | — | E6: candidate packaging and automated extracted-source/restart checks available; full-system acceptance, manual GUI checks, peer reviews and release demo remain. |
 
 SQLite JDBC **3.54.1.0** is bundled. `HistoryService` initializes and accesses the
 database on a bounded background worker. Each save atomically records an immutable
