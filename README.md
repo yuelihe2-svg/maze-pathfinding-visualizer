@@ -71,8 +71,15 @@ See the release checklist for the remaining GUI and team acceptance gates.
    gives BFS **12 moves / cost 56**, versus Dijkstra/A* **14 moves / cost 14**.
 2. Both results become ready together. Use shared **Play/Pause**, **Step**,
    speed, **Reset replay**, or **Show result**. A completed side stays fixed.
+   Drag **Replay** to move backwards or forwards through both traces. Seeking
+   pauses playback; **Play** resumes from the chosen step.
 3. Click or drag on either grid with wall, terrain **1/3/5**, start or goal
    brushes. Edits stop replay, cancel work, and clear both old results.
+   **Eraser · 1** removes walls and weighted terrain, restoring plain cells
+   without moving endpoints. **Undo/Redo** keeps up to 100 map changes; a whole
+   drag is one change. Use **Ctrl/Cmd+Z** and **Ctrl/Cmd+Shift+Z** while working
+   on the map (Windows/Linux also support **Ctrl+Y**). Generating, clearing and
+   loading maps can also be undone; restored maps need a new comparison.
 4. Set rows/columns (1–51), seed, passage probability and terrain, then
    **Generate**; **Random seed** fills a new seed that can be copied and reused.
    **Empty grid** uses the selected size. **Load preset** provides
@@ -92,7 +99,7 @@ Both grids share one editor model and consume immutable snapshots. Generation,
 search and storage run off the EDT. Moves are NESW and charge the entered cell, excluding start.
 BFS minimizes moves; Dijkstra/A* minimize cost; DFS promises a valid route.
 All algorithms support deterministic replay steps, metrics-only execution, and
-cancellation. The suite has **236 tests**, including independent path and optimum
+cancellation. The suite has **254 tests**, including independent path and optimum
 checks; see the linked validation evidence for limits.
 
 | Owner | GitHub | Completed / remaining work |

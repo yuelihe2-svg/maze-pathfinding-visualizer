@@ -39,21 +39,35 @@ public final class GridPanel extends JPanel {
     private Cell current;
 
     public GridPanel(GridModel model, Consumer<Cell> onPaint) {
+        this(model, onPaint, () -> { }, () -> { });
+    }
+
+    public GridPanel(GridModel model, Consumer<Cell> onPaint, Runnable onStrokeStarted, Runnable onStrokeFinished) {
         this.model = model;
         setPreferredSize(new Dimension(510, 420));
         setBackground(Color.WHITE);
+        setFocusable(true);
         setToolTipText("");
         getAccessibleContext().setAccessibleName("Weighted maze editor");
         var mouse = new MouseAdapter() {
+            private boolean drawing;
             private void paint(MouseEvent event) {
                 Cell cell = cellAt(event.getX(), event.getY());
                 if (cell != null) onPaint.accept(cell);
             }
             @Override public void mousePressed(MouseEvent event) {
-                if (SwingUtilities.isLeftMouseButton(event)) paint(event);
+                if (SwingUtilities.isLeftMouseButton(event)) {
+                    requestFocusInWindow();
+                    drawing = true; onStrokeStarted.run(); paint(event);
+                }
             }
             @Override public void mouseDragged(MouseEvent event) {
-                if ((event.getModifiersEx() & InputEvent.BUTTON1_DOWN_MASK) != 0) paint(event);
+                if (drawing && (event.getModifiersEx() & InputEvent.BUTTON1_DOWN_MASK) != 0) paint(event);
+            }
+            @Override public void mouseReleased(MouseEvent event) {
+                if (drawing && SwingUtilities.isLeftMouseButton(event)) {
+                    drawing = false; onStrokeFinished.run();
+                }
             }
         };
         addMouseListener(mouse);

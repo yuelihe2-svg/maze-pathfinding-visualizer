@@ -21,6 +21,11 @@ import java.awt.Color;
 import java.awt.FlowLayout;
 import java.awt.Font;
 import java.awt.GridLayout;
+import java.awt.GraphicsEnvironment;
+import java.awt.Toolkit;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.nio.file.Path;
 import java.nio.file.Files;
 import java.util.List;
@@ -33,11 +38,13 @@ import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import javax.swing.*;
+import javax.swing.undo.AbstractUndoableEdit;
+import javax.swing.undo.UndoManager;
 
 /** EDT-owned desktop workflow; async callbacks never own mutable editor state. */
 public final class VisualizerPanel extends JPanel implements AutoCloseable {
     enum Brush {
-        WALL("Wall"), PLAIN("Plain · 1"), GRASS("Grass · 3"), MUD("Mud · 5"), START("Move start"), GOAL("Move goal");
+        WALL("Wall"), ERASER("Eraser · 1"), PLAIN("Plain · 1"), GRASS("Grass · 3"), MUD("Mud · 5"), START("Move start"), GOAL("Move goal");
         final String label;
         Brush(String label) { this.label = label; }
         @Override public String toString() { return label; }
@@ -55,8 +62,11 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     final JCheckBox weighted = new JCheckBox("Weighted terrain", true);
     final JButton generateButton = new JButton("Generate"), clearButton = new JButton("Empty grid"), presetButton = new JButton("Load preset");
     final JButton compareButton = new JButton("Compare"), cancelButton = new JButton("Cancel work");
+    final JButton undoButton = new JButton("Undo"), redoButton = new JButton("Redo");
     final JButton playButton = new JButton("Play"), stepButton = new JButton("Step"), resetButton = new JButton("Reset replay"), finishButton = new JButton("Show result");
     final JSlider speed = new JSlider(1, 100, 20);
+    final JSlider timeline = new JSlider(0, 0, 0);
+    final JLabel timelineLabel = new JLabel("Step 0 / 0");
     final JLabel speedLabel = new JLabel("20 steps/s");
     final JTextField comparisonName = new JTextField("Weighted comparison", 12);
     final JButton saveButton = new JButton("Save comparison"), batchButton = new JButton("Run preset batch");
@@ -85,8 +95,11 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     final ExperimentService execution = new ExperimentService();
     final HistoryService history;
     final ComparisonPlayback playback;
+    private final UndoManager editHistory = new UndoManager();
+    private GridSnapshot strokeBefore;
     GridModel model = DemoMaps.weightedDetour();
-    final GridPanel leftGrid = new GridPanel(model, this::paintCell), rightGrid = new GridPanel(model, this::paintCell);
+    final GridPanel leftGrid = new GridPanel(model, this::paintCell, this::beginEditStroke, this::finishEditStroke),
+            rightGrid = new GridPanel(model, this::paintCell, this::beginEditStroke, this::finishEditStroke);
     ComparisonResult comparison;
     SwingWorker<GridSnapshot, Void> generation;
     SwingWorker<List<SampleMaps.Sample>, Void> batchPreparation;
@@ -96,6 +109,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     private long viewRevision, historyRevision;
     private int historyOffset;
     private boolean closed, computing, loading, saving, batchRunning, historyLoading, historyReady, hasNext, adjustingChoices, savedCurrent, exporting;
+    private boolean updatingTimeline;
 
     public VisualizerPanel(Path database) {
         this(database, BatchPlan::generate);
@@ -106,6 +120,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         this.batchGenerator = java.util.Objects.requireNonNull(batchGenerator, "batchGenerator");
         history = new HistoryService(database);
         playback = new ComparisonPlayback(this::renderPlayback);
+        editHistory.setLimit(100);
         ((JSpinner.DefaultEditor) rows.getEditor()).getTextField().setColumns(3);
         ((JSpinner.DefaultEditor) columns.getEditor()).getTextField().setColumns(3);
         passages.setEditor(new JSpinner.NumberEditor(passages, "0.00"));
@@ -120,8 +135,8 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         header.add(row(title));
         header.add(row(new JLabel("Rows"), rows, new JLabel("Columns"), columns, new JLabel("Seed"), seed, randomSeedButton,
                 new JLabel("Extra passages"), passages, weighted));
-        header.add(row(generateButton, clearButton, new JLabel("Preset"), presetChoice, presetButton,
-                new JLabel("Brush"), brushChoice, new JLabel("S = start   G = goal")));
+        header.add(row(generateButton, clearButton, new JLabel("Preset"), presetChoice, presetButton));
+        header.add(row(new JLabel("Brush"), brushChoice, undoButton, redoButton, new JLabel("S = start   G = goal")));
         header.add(row(new JLabel("Left"), leftChoice, new JLabel("Right"), rightChoice, compareButton, cancelButton,
                 new JLabel("Name"), comparisonName, saveButton));
         add(header, BorderLayout.NORTH);
@@ -134,6 +149,8 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         speed.setPreferredSize(new java.awt.Dimension(150, 28));
         var playbackFooter = new JPanel(new BorderLayout());
         playbackFooter.add(row(playButton, stepButton, resetButton, finishButton, new JLabel("Speed"), speed, speedLabel), BorderLayout.NORTH);
+        timeline.setPreferredSize(new java.awt.Dimension(360, 28));
+        playbackFooter.add(row(new JLabel("Replay"), timeline, timelineLabel), BorderLayout.CENTER);
         playbackFooter.add(row(swatch("Frontier", new Color(250, 222, 141)), swatch("Explored", new Color(216, 234, 250)),
                 swatch("Final path", new Color(48, 116, 191)), new JLabel("Outlined cell = current step. Hover for cell and route costs.")), BorderLayout.SOUTH);
         comparisonPanel.add(playbackFooter, BorderLayout.SOUTH); tabs.addTab("Comparison", comparisonPanel);
@@ -182,8 +199,22 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         batchPassages.setToolTipText("Comma-separated probabilities from 0 to 1; each is a separate experimental condition.");
         exportBatchButton.setToolTipText("Export the currently selected results table, including cancelled/error outcomes. Runs CSV includes seeds.");
         passages.setToolTipText("Probability from 0 to 1 of opening additional passages.");
-        brushChoice.setToolTipText("Click or drag on either grid. Editing clears both previous results.");
+        brushChoice.setToolTipText("Click or drag on either grid. Eraser restores plain terrain (cost 1). Editing clears both previous results.");
+        undoButton.setToolTipText("Undo the last brush stroke or map change (Ctrl/Cmd+Z). Keeps up to 100 changes.");
+        redoButton.setToolTipText("Redo the last undone map change (Ctrl/Cmd+Shift+Z).");
+        timeline.getAccessibleContext().setAccessibleName("Replay position");
+        timeline.setToolTipText("Drag to seek both algorithms. Seeking pauses playback; Play resumes here.");
         speed.getAccessibleContext().setAccessibleName("Shared playback speed");
+        undoButton.addActionListener(event -> undoEdit()); redoButton.addActionListener(event -> redoEdit());
+        int shortcut = GraphicsEnvironment.isHeadless() ? InputEvent.CTRL_DOWN_MASK : Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
+        bindEditShortcut("undo-map", KeyStroke.getKeyStroke(KeyEvent.VK_Z, shortcut), undoButton);
+        bindEditShortcut("redo-map", KeyStroke.getKeyStroke(KeyEvent.VK_Z, shortcut | InputEvent.SHIFT_DOWN_MASK), redoButton);
+        if (shortcut == InputEvent.CTRL_DOWN_MASK) { bindEditShortcut("redo-map-y", KeyStroke.getKeyStroke(KeyEvent.VK_Y, shortcut), redoButton); }
+        timeline.addChangeListener(event -> {
+            if (updatingTimeline || !timeline.isEnabled()) { return; }
+            playback.seek(timeline.getValue());
+            status.setText("Replay paused at step " + playback.position() + "/" + playback.totalSteps() + ". Play to resume.");
+        });
         compareButton.addActionListener(event -> compare()); cancelButton.addActionListener(event -> cancelWork());
         generateButton.addActionListener(event -> generate()); clearButton.addActionListener(event -> emptyGrid()); presetButton.addActionListener(event -> loadPreset());
         randomSeedButton.addActionListener(event -> {
@@ -230,18 +261,62 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         if (color.getBlue() > 150 && color.getRed() < 100) { label.setForeground(Color.WHITE); } return label;
     }
     private void selectionChanged() {
-        if (!adjustingChoices) { invalidateView(leftChoice.getSelectedItem() == rightChoice.getSelectedItem()
-                ? "Choose two different algorithms." : "Algorithm changed. Compare to compute new traces."); }
+        if (!adjustingChoices) {
+            finishEditStroke(); invalidateView(leftChoice.getSelectedItem() == rightChoice.getSelectedItem()
+                    ? "Choose two different algorithms." : "Algorithm changed. Compare to compute new traces.");
+        }
+    }
+    private void bindEditShortcut(String name, KeyStroke key, JButton button) {
+        getInputMap(WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(key, name);
+        getActionMap().put(name, new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent event) {
+                if (java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner() instanceof javax.swing.text.JTextComponent) { return; }
+                if (button.isEnabled()) { button.doClick(0); }
+            }
+        });
+    }
+    private void beginEditStroke() {
+        finishEditStroke();
+        if (!closed && !batchRunning) { strokeBefore = model.snapshot(); }
+    }
+    private void finishEditStroke() {
+        if (strokeBefore == null) { return; }
+        GridSnapshot before = strokeBefore; strokeBefore = null;
+        recordMapChange(before, model.snapshot());
+    }
+    private void recordMapChange(GridSnapshot before, GridSnapshot after) {
+        if (before.equals(after)) { return; }
+        editHistory.addEdit(new AbstractUndoableEdit() {
+            @Override public void undo() { super.undo(); restoreEdit(before, "Undid map edit."); }
+            @Override public void redo() { super.redo(); restoreEdit(after, "Redid map edit."); }
+        });
+        refreshControls();
+    }
+    private void restoreEdit(GridSnapshot snapshot, String message) {
+        invalidateView(message + " Compare to compute new traces."); applySnapshot(snapshot); tabs.setSelectedIndex(0);
+    }
+    private void undoEdit() {
+        if (closed || batchRunning) { return; }
+        finishEditStroke(); if (editHistory.canUndo()) { editHistory.undo(); } refreshControls();
+    }
+    private void redoEdit() {
+        if (closed || batchRunning) { return; }
+        finishEditStroke(); if (editHistory.canRedo()) { editHistory.redo(); } refreshControls();
     }
     void paintCell(Cell cell) {
+        if (closed) { return; }
         if (batchRunning) { status.setText("Cancel the batch before editing."); return; }
         try {
+            GridSnapshot before = strokeBefore == null ? model.snapshot() : null;
             Brush brush = (Brush) brushChoice.getSelectedItem();
             boolean changed = switch (brush) {
-                case WALL -> model.setCost(cell, 0); case PLAIN -> model.setCost(cell, 1); case GRASS -> model.setCost(cell, 3); case MUD -> model.setCost(cell, 5);
+                case WALL -> model.setCost(cell, 0); case PLAIN, ERASER -> model.setCost(cell, 1); case GRASS -> model.setCost(cell, 3); case MUD -> model.setCost(cell, 5);
                 case START -> model.setStart(cell); case GOAL -> model.setGoal(cell);
             };
-            if (changed) { invalidateView("Map edited. Compare to compute new traces."); }
+            if (changed) {
+                invalidateView("Map edited. Compare to compute new traces.");
+                if (before != null) { recordMapChange(before, model.snapshot()); }
+            }
         } catch (IllegalArgumentException failure) { status.setText(failure.getMessage()); }
     }
     private void invalidateView(String message) {
@@ -253,6 +328,10 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         status.setText(message); refreshControls();
     }
     private void replaceModel(GridSnapshot snapshot) {
+        finishEditStroke(); GridSnapshot before = model.snapshot();
+        applySnapshot(snapshot); recordMapChange(before, snapshot);
+    }
+    private void applySnapshot(GridSnapshot snapshot) {
         model = new GridModel(snapshot); leftGrid.setModel(model); rightGrid.setModel(model);
         rows.setValue(model.rows()); columns.setValue(model.columns());
         caption.setText(model.rows() + " × " + model.columns() + " · Both views share the same map. Edit either grid.");
@@ -262,18 +341,21 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     }
     private void emptyGrid() {
         try {
+            finishEditStroke();
             rows.commitEdit(); columns.commitEdit();
             var empty = new GridModel((int) rows.getValue(), (int) columns.getValue()).snapshot();
             invalidateView("Empty grid ready. Paint terrain or walls on either side."); replaceModel(empty); tabs.setSelectedIndex(0);
         } catch (Exception failure) { status.setText("Invalid grid size: " + message(failure)); }
     }
     private void loadPreset() {
+        finishEditStroke();
         int index = presetChoice.getSelectedIndex();
         GridSnapshot snapshot = index == 0 ? DemoMaps.weightedDetour().snapshot() : SampleMaps.presets().get(index - 1).snapshot();
         invalidateView("Preset loaded. Compare two algorithms."); replaceModel(snapshot); tabs.setSelectedIndex(0);
     }
     private void generate() {
         try {
+            finishEditStroke();
             rows.commitEdit(); columns.commitEdit(); passages.commitEdit();
             var settings = new GenerationSettings((int) rows.getValue(), (int) columns.getValue(), Long.parseLong(seed.getText().strip()),
                     ((Number) passages.getValue()).doubleValue(), weighted.isSelected());
@@ -296,6 +378,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     }
     void compare() {
         if (batchRunning || leftChoice.getSelectedItem() == rightChoice.getSelectedItem()) { return; }
+        finishEditStroke();
         invalidateView("Computing both algorithms..."); tabs.setSelectedIndex(0); computing = true;
         GridSnapshot snapshot = model.snapshot();
         try {
@@ -314,6 +397,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         } else if (batchRunning) { execution.cancel(); } else { invalidateView("Work cancelled. No old result will replace this map."); }
     }
     private void runBatch() {
+        finishEditStroke();
         invalidateView("Running preset batch..."); batchRunning = true; tabs.setSelectedIndex(2);
         try {
             execution.startPresetBatch(this::updateBatch);
@@ -322,6 +406,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     }
     private void prepareBatch() {
         try {
+            finishEditStroke();
             var plan = BatchPlan.parse(batchSizes.getText(), batchSeeds.getText(), batchPassages.getText(), (BatchPlan.Terrain) batchTerrain.getSelectedItem());
             invalidateView("Preparing " + plan.mapCount() + " reproducible maps..."); batchRunning = true; tabs.setSelectedIndex(2);
             batchMessage.setText(status.getText()); long revision = viewRevision;
@@ -375,6 +460,11 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
             leftMetrics.setText(metrics(playback.left())); rightMetrics.setText(metrics(playback.right()));
             leftMetrics.setToolTipText(playback.left().result().errorMessage()); rightMetrics.setToolTipText(playback.right().result().errorMessage());
         } else { leftMetrics.setText("Ready"); rightMetrics.setText("Ready"); leftMetrics.setToolTipText(null); rightMetrics.setToolTipText(null); }
+        updatingTimeline = true;
+        try {
+            timeline.setMaximum(playback.totalSteps()); timeline.setValue(playback.position());
+            timelineLabel.setText(playback.historical() ? "Rerun to enable replay" : "Step " + playback.position() + " / " + playback.totalSteps());
+        } finally { updatingTimeline = false; }
         if (playback.finished() && status.getText().equals("Playing both algorithms...")) { status.setText("Comparison complete."); }
         refreshControls();
     }
@@ -433,6 +523,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     }
     private void loadSelected(boolean rerun) {
         HistoryEntry selected = selectedHistory(); if (selected == null || batchRunning) { return; }
+        finishEditStroke();
         invalidateView("Loading comparison #" + selected.id() + "..."); loading = true; long revision = viewRevision; refreshControls();
         history.load(selected.id()).whenCompleteAsync((saved, failure) -> {
             if (closed || revision != viewRevision) { return; } loading = false;
@@ -458,10 +549,12 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         exportBatchButton.setEnabled(!closed && !batchRunning && !exporting && latestBatch != null && latestBatch.finished());
         for (var control : new JComponent[]{batchSizes, batchSeeds, batchPassages, batchTerrain, randomSeedCount, randomBatchSeedsButton}) { control.setEnabled(!closed && !batchRunning); }
         for (var control : new JComponent[]{brushChoice, presetButton, presetChoice, clearButton, leftChoice, rightChoice}) { control.setEnabled(!closed && !batchRunning); }
+        undoButton.setEnabled(!closed && !batchRunning && editHistory.canUndo()); redoButton.setEnabled(!closed && !batchRunning && editHistory.canRedo());
         for (var control : new JComponent[]{generateButton, rows, columns, seed, randomSeedButton, passages, weighted}) { control.setEnabled(!closed && !batchRunning && generation == null); }
         playButton.setText(playback.playing() ? "Pause" : "Play");
         playButton.setEnabled(!closed && !busy && playback.canAdvance()); stepButton.setEnabled(!closed && !busy && playback.canAdvance()); finishButton.setEnabled(!closed && !busy && playback.canAdvance());
         resetButton.setEnabled(!closed && !busy && playback.loaded() && !playback.historical()); saveButton.setText(saving ? "Saving..." : "Save comparison");
+        timeline.setEnabled(!closed && !busy && playback.loaded() && !playback.historical() && playback.totalSteps() > 0);
         saveButton.setEnabled(!closed && !busy && !saving && historyReady && comparison != null && !savedCurrent && !playback.historical());
         saveButton.setToolTipText(historyReady ? "Save both results and the exact map. Reruns create new history." : "History is unavailable. Open Saved comparisons and Refresh to retry.");
         refreshButton.setEnabled(!closed && !historyLoading); previousButton.setEnabled(!closed && !historyLoading && historyOffset > 0); nextButton.setEnabled(!closed && !historyLoading && hasNext);

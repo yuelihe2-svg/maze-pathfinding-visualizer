@@ -68,6 +68,36 @@ class ComparisonPlaybackTest {
         });
     }
 
+    @ParameterizedTest @MethodSource("pairs")
+    void seekingRebuildsExactOverlaysInBothDirectionsAndResumes(Algorithm left, Algorithm right) throws Exception {
+        var map = SampleMaps.weightedDetour();
+        var comparison = new ComparisonResult(1, Instant.now(), map, left.search(map), right.search(map));
+        SwingUtilities.invokeAndWait(() -> {
+            try (var playback = new ComparisonPlayback(() -> { }); var linear = new ComparisonPlayback(() -> { })) {
+                playback.load(comparison, false); linear.load(comparison, false);
+                int total = Math.max(comparison.left().steps().size(), comparison.right().steps().size());
+                assertEquals(total, playback.totalSteps());
+                for (int target : new int[]{total, 1, total / 2, 0, total - 1, total}) {
+                    linear.reset(); for (int index = 0; index < target; index++) { linear.step(); }
+                    playback.play(); playback.seek(target);
+                    assertFalse(playback.playing()); assertEquals(target, playback.position());
+                    assertEquals(linear.left(), playback.left()); assertEquals(linear.right(), playback.right());
+                    playback.tick(); assertEquals(target, playback.position(), "Seeking leaves the clock paused");
+                    if (target < total) {
+                        playback.play(); playback.tick(); playback.pause(); linear.step();
+                        assertEquals(target + 1, playback.position());
+                        assertEquals(linear.left(), playback.left()); assertEquals(linear.right(), playback.right());
+                    }
+                }
+                assertThrows(IllegalArgumentException.class, () -> playback.seek(-1));
+                assertThrows(IllegalArgumentException.class, () -> playback.seek(total + 1));
+                assertEquals(total, playback.position());
+                playback.reset(); assertEquals(0, playback.position());
+                playback.clear(); assertEquals(0, playback.totalSteps()); assertEquals(0, playback.position());
+            }
+        });
+    }
+
     @Test void noPathSingleCellAndOperationalErrorDoNotLeavePlaybackWaiting() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             try (var playback = new ComparisonPlayback(() -> { })) {
@@ -91,6 +121,7 @@ class ComparisonPlaybackTest {
         SwingUtilities.invokeAndWait(() -> {
             try (var playback = new ComparisonPlayback(() -> { })) {
                 playback.load(comparison, true); assertTrue(playback.finished()); assertFalse(playback.canAdvance());
+                assertEquals(0, playback.totalSteps()); playback.seek(1); assertEquals(0, playback.position());
                 assertEquals(Set.copyOf(comparison.left().path()), playback.left().path());
                 assertEquals(comparison.left().exploredCells(), playback.left().processed());
                 assertTrue(playback.left().visited().isEmpty()); playback.play(); assertFalse(playback.playing());

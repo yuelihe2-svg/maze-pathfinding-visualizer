@@ -2,7 +2,7 @@
 
 Boqing coordinates packaging and evidence. All required E1-E5 functionality is
 implemented, including E3's synchronized playback and history controls. The
-236-test suite covers the integrated component workflow and configurable batches. A package passing
+254-test suite covers the integrated component workflow and configurable batches. A package passing
 automated checks is a candidate; D1-D7 still require the native desktop evidence
 and actual member reviews listed below.
 

@@ -57,6 +57,7 @@ class VisualizerPanelTest {
         edt(() -> {
             assertEquals(original.comparison().snapshot(), reopened.model.snapshot());
             assertEquals(original.comparison(), reopened.comparison); assertFalse(reopened.playButton.isEnabled());
+            assertFalse(reopened.timeline.isEnabled()); assertEquals("Rerun to enable replay", reopened.timelineLabel.getText());
             assertFalse(reopened.saveButton.isEnabled()); assertEquals("Rerun", reopened.compareButton.getText());
             click(reopened.rerunButton); return null;
         });
@@ -79,6 +80,125 @@ class VisualizerPanelTest {
         edt(() -> {
             assertNull(panel.comparison); assertFalse(panel.playback.loaded()); assertTrue(panel.status.getText().contains("cancelled"));
             assertEquals(3, panel.model.costAt(new Cell(0, 0))); assertTrue(panel.compareButton.isEnabled()); return null;
+        });
+    }
+
+    @Test void draggingEitherGridIsOneUndoAndRedoRestoresTheWholeStroke() throws Exception {
+        var panel = open(directory.resolve("undo-stroke.db"));
+        edt(() -> {
+            panel.setSize(1240, 800); layout(panel);
+            var original = panel.model.snapshot(); assertFalse(panel.undoButton.isEnabled()); assertFalse(panel.redoButton.isEnabled());
+            panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.GRASS);
+            stroke(panel, panel.rightGrid, new Cell(0, 0), new Cell(0, 1), new Cell(0, 2));
+            var painted = panel.model.snapshot();
+            for (int column = 0; column < 3; column++) { assertEquals(3, painted.costAt(new Cell(0, column))); }
+            click(panel.undoButton); assertEquals(original, panel.model.snapshot()); assertFalse(panel.undoButton.isEnabled());
+            click(panel.redoButton); assertEquals(painted, panel.model.snapshot());
+            panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.ERASER);
+            stroke(panel, panel.leftGrid, new Cell(0, 0), new Cell(0, 1), new Cell(0, 2));
+            assertEquals(original, panel.model.snapshot());
+            click(panel.undoButton); assertEquals(painted, panel.model.snapshot());
+            click(panel.undoButton); assertEquals(original, panel.model.snapshot()); return null;
+        });
+    }
+
+    @Test void eraserUndoPreservesHiddenTerrainAndEndpointEdits() throws Exception {
+        var panel = open(directory.resolve("eraser.db"));
+        edt(() -> {
+            Cell cell = new Cell(0, 0); var original = panel.model.snapshot();
+            panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.MUD); panel.paintCell(cell);
+            panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.WALL); panel.paintCell(cell);
+            var wall = panel.model.snapshot(); assertEquals(5, wall.terrainCost(cell));
+            panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.ERASER); panel.paintCell(cell);
+            assertEquals(1, panel.model.costAt(cell)); assertEquals(1, panel.model.snapshot().terrainCost(cell));
+            click(panel.undoButton); assertEquals(wall, panel.model.snapshot());
+            click(panel.undoButton); assertEquals(5, panel.model.costAt(cell));
+            click(panel.redoButton); assertEquals(wall, panel.model.snapshot());
+            click(panel.redoButton); assertEquals(1, panel.model.costAt(cell));
+            Cell start = panel.model.start(), goal = panel.model.goal();
+            panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.MUD); panel.paintCell(start);
+            panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.ERASER); panel.paintCell(start);
+            assertEquals(start, panel.model.start()); assertEquals(goal, panel.model.goal()); assertEquals(1, panel.model.costAt(start));
+            click(panel.undoButton); assertEquals(5, panel.model.costAt(start));
+            panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.START); panel.paintCell(new Cell(1, 0));
+            panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.GOAL); panel.paintCell(new Cell(1, 1));
+            var moved = panel.model.snapshot(); click(panel.undoButton); assertEquals(goal, panel.model.goal());
+            click(panel.undoButton); assertEquals(start, panel.model.start());
+            click(panel.redoButton); click(panel.redoButton); assertEquals(moved, panel.model.snapshot());
+            assertNotEquals(original, moved); return null;
+        });
+    }
+
+    @Test void noOpAndRejectedEditsKeepRedoButNewEditsDiscardIt() throws Exception {
+        var panel = open(directory.resolve("redo-branch.db"));
+        edt(() -> {
+            panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.GRASS); panel.paintCell(new Cell(0, 0));
+            click(panel.undoButton);
+            panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.ERASER); panel.paintCell(new Cell(0, 0));
+            assertTrue(panel.redoButton.isEnabled()); assertFalse(panel.undoButton.isEnabled());
+            panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.WALL); panel.paintCell(panel.model.start());
+            assertTrue(panel.redoButton.isEnabled()); assertFalse(panel.undoButton.isEnabled());
+            panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.MUD); panel.paintCell(new Cell(0, 1));
+            assertFalse(panel.redoButton.isEnabled()); assertTrue(panel.undoButton.isEnabled());
+            var key = javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_Z, java.awt.event.InputEvent.CTRL_DOWN_MASK);
+            var action = panel.getInputMap(javax.swing.JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).get(key);
+            panel.getActionMap().get(action).actionPerformed(new java.awt.event.ActionEvent(panel, 0, "undo"));
+            assertEquals(1, panel.model.costAt(new Cell(0, 1))); assertTrue(panel.redoButton.isEnabled()); return null;
+        });
+    }
+
+    @Test void mapReplacementCanBeUndoneAndGenerationMetadataIsRestored() throws Exception {
+        var panel = open(directory.resolve("undo-generation.db"));
+        var original = edt(() -> {
+            var snapshot = panel.model.snapshot(); panel.rows.setValue(11); panel.columns.setValue(13);
+            panel.seed.setText("42"); click(panel.generateButton); return snapshot;
+        });
+        await(() -> panel.generation == null && panel.model.snapshot().generationSettings().isPresent());
+        edt(() -> {
+            var generated = panel.model.snapshot(); click(panel.undoButton); assertEquals(original, panel.model.snapshot());
+            assertEquals(original.rows(), panel.rows.getValue()); assertEquals(original.columns(), panel.columns.getValue());
+            click(panel.redoButton); assertEquals(generated, panel.model.snapshot()); assertEquals("42", panel.seed.getText());
+            click(panel.clearButton); assertTrue(panel.model.snapshot().generationSettings().isEmpty());
+            click(panel.undoButton); assertEquals(generated, panel.model.snapshot());
+            panel.presetChoice.setSelectedIndex(3); click(panel.presetButton); assertEquals(SampleMaps.unreachable(), panel.model.snapshot());
+            click(panel.undoButton); assertEquals(generated, panel.model.snapshot()); return null;
+        });
+    }
+
+    @Test void undoCancelsGenerationAndRejectsItsLateResult() throws Exception {
+        var panel = open(directory.resolve("undo-cancel.db")); var done = new CountDownLatch(1);
+        var original = edt(() -> {
+            var snapshot = panel.model.snapshot(); panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.GRASS); panel.paintCell(new Cell(0, 0));
+            panel.rows.setValue(51); panel.columns.setValue(51); click(panel.generateButton);
+            panel.generation.addPropertyChangeListener(event -> {
+                if (event.getNewValue() == javax.swing.SwingWorker.StateValue.DONE) { done.countDown(); }
+            });
+            click(panel.undoButton); assertNull(panel.generation); assertEquals(snapshot, panel.model.snapshot()); return snapshot;
+        });
+        assertTrue(done.await(5, TimeUnit.SECONDS));
+        edt(() -> { assertEquals(original, panel.model.snapshot()); assertTrue(panel.redoButton.isEnabled()); return null; });
+    }
+
+    @Test void timelineSeeksPausesResumesAndClearsAfterEditingOrUndo() throws Exception {
+        var panel = open(directory.resolve("timeline.db")); compareWeighted(panel);
+        edt(() -> {
+            int total = Math.max(panel.comparison.left().steps().size(), panel.comparison.right().steps().size());
+            assertTrue(panel.timeline.isEnabled()); assertEquals(total, panel.timeline.getMaximum());
+            click(panel.stepButton); assertEquals(1, panel.timeline.getValue());
+            click(panel.playButton); panel.timeline.setValueIsAdjusting(true); panel.timeline.setValue(total);
+            panel.timeline.setValueIsAdjusting(false);
+            assertFalse(panel.playback.playing()); assertTrue(panel.playback.finished());
+            assertTrue(panel.leftMetrics.getText().contains("cost 16")); assertTrue(panel.rightMetrics.getText().contains("cost 6"));
+            panel.timeline.setValue(1); assertEquals(1, panel.playback.left().processed()); assertEquals(1, panel.playback.right().processed());
+            assertTrue(panel.playButton.isEnabled()); assertFalse(panel.playback.finished());
+            assertEquals("Step 1 / " + total, panel.timelineLabel.getText());
+            click(panel.stepButton); assertEquals(2, panel.timeline.getValue());
+            click(panel.finishButton); assertEquals(total, panel.timeline.getValue());
+            click(panel.resetButton); assertEquals(0, panel.timeline.getValue());
+            click(panel.playButton); click(panel.undoButton);
+            assertNull(panel.comparison); assertFalse(panel.playback.loaded()); assertFalse(panel.playback.playing());
+            assertFalse(panel.timeline.isEnabled()); assertEquals(0, panel.timeline.getMaximum()); assertEquals(0, panel.timeline.getValue());
+            click(panel.redoButton); assertFalse(panel.timeline.isEnabled()); return null;
         });
     }
 
@@ -131,6 +251,7 @@ class VisualizerPanelTest {
             click(panel.finishButton); assertTrue(panel.leftMetrics.getText().contains("NO_PATH")); assertTrue(panel.leftMetrics.getText().contains("cost —"));
             GridSnapshot before = panel.model.snapshot(); click(panel.batchButton);
             assertFalse(panel.compareButton.isEnabled()); assertFalse(panel.brushChoice.isEnabled()); assertFalse(panel.loadButton.isEnabled());
+            assertFalse(panel.undoButton.isEnabled()); assertFalse(panel.redoButton.isEnabled()); assertFalse(panel.timeline.isEnabled());
             panel.paintCell(new Cell(0, 0)); assertEquals(before, panel.model.snapshot()); click(panel.cancelButton); return null;
         });
         await(() -> panel.batchModel.getRowCount() == 12 && panel.batchButton.isEnabled());
@@ -205,9 +326,9 @@ class VisualizerPanelTest {
         edt(() -> {
             panel.setSize(1000, 680); layout(panel);
             for (var control : List.of(panel.rows, panel.columns, panel.seed, panel.randomSeedButton, panel.passages, panel.weighted,
-                    panel.generateButton, panel.clearButton, panel.presetChoice, panel.presetButton, panel.brushChoice,
+                    panel.generateButton, panel.clearButton, panel.presetChoice, panel.presetButton, panel.brushChoice, panel.undoButton, panel.redoButton,
                     panel.leftChoice, panel.rightChoice, panel.compareButton, panel.cancelButton, panel.comparisonName,
-                    panel.saveButton, panel.playButton, panel.stepButton, panel.resetButton, panel.finishButton, panel.speed)) {
+                    panel.saveButton, panel.playButton, panel.stepButton, panel.resetButton, panel.finishButton, panel.speed, panel.timeline, panel.timelineLabel)) {
                 assertTrue(control.getX() >= 0 && control.getY() >= 0);
                 assertTrue(control.getX() + control.getWidth() <= control.getParent().getWidth(), control.toString());
                 assertTrue(control.getY() + control.getHeight() <= control.getParent().getHeight(), control.toString());
@@ -313,6 +434,19 @@ class VisualizerPanelTest {
         await(() -> panel.comparison != null);
     }
     private static void click(JButton button) { assertTrue(button.isEnabled(), button.getText()); button.doClick(0); }
+    private static void stroke(VisualizerPanel panel, GridPanel grid, Cell... cells) {
+        int size = Math.min((grid.getWidth() - 24) / panel.model.columns(), (grid.getHeight() - 24) / panel.model.rows());
+        int left = (grid.getWidth() - size * panel.model.columns()) / 2, top = (grid.getHeight() - size * panel.model.rows()) / 2;
+        for (int index = 0; index < cells.length; index++) {
+            var cell = cells[index]; int id = index == 0 ? java.awt.event.MouseEvent.MOUSE_PRESSED : java.awt.event.MouseEvent.MOUSE_DRAGGED;
+            grid.dispatchEvent(new java.awt.event.MouseEvent(grid, id, 0, java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
+                    left + cell.column() * size + size / 2, top + cell.row() * size + size / 2, 1, false,
+                    index == 0 ? java.awt.event.MouseEvent.BUTTON1 : java.awt.event.MouseEvent.NOBUTTON));
+        }
+        // A release outside the grid must still commit the whole captured stroke.
+        grid.dispatchEvent(new java.awt.event.MouseEvent(grid, java.awt.event.MouseEvent.MOUSE_RELEASED, 0, 0,
+                -1, -1, 1, false, java.awt.event.MouseEvent.BUTTON1));
+    }
     private static <T> T edt(Callable<T> work) throws Exception {
         var task = new FutureTask<>(work); SwingUtilities.invokeAndWait(task); return task.get(5, TimeUnit.SECONDS);
     }
