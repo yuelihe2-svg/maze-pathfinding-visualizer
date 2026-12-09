@@ -266,20 +266,32 @@ class VisualizerPanelTest {
     }
 
     @Test void invalidBatchAndCancelledPreparationPreservePreviousResults() throws Exception {
-        var panel = open(directory.resolve("prepare.db"));
-        edt(() -> { click(panel.batchButton); return null; }); await(() -> panel.latestBatch != null && panel.latestBatch.finished());
-        var previous = edt(() -> panel.latestBatch); CountDownLatch done = new CountDownLatch(1);
-        edt(() -> {
-            panel.batchSeeds.setText("1,1"); click(panel.configuredBatchButton);
-            assertTrue(panel.status.getText().startsWith("Invalid batch:")); assertSame(previous, panel.latestBatch);
-            panel.batchSeeds.setText("1,2,3"); click(panel.configuredBatchButton);
-            panel.batchPreparation.addPropertyChangeListener(event -> {
-                if (event.getNewValue() == javax.swing.SwingWorker.StateValue.DONE) { done.countDown(); }
+        CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1), done = new CountDownLatch(1);
+        var panel = edt(() -> new VisualizerPanel(directory.resolve("prepare.db"), (plan, cancelled) -> {
+            entered.countDown(); boolean waiting = true;
+            while (waiting) {
+                try { if (!release.await(5, TimeUnit.SECONDS)) { throw new IllegalStateException("Generator was not released"); } waiting = false; }
+                catch (InterruptedException ignored) { /* Return a deliberately late success after cancellation. */ }
+            }
+            return plan.generate(() -> false);
+        }));
+        panels.add(panel); await(() -> panel.refreshButton.isEnabled());
+        try {
+            edt(() -> { click(panel.batchButton); return null; }); await(() -> panel.latestBatch != null && panel.latestBatch.finished());
+            var previous = edt(() -> panel.latestBatch);
+            edt(() -> {
+                panel.batchSeeds.setText("1,1"); click(panel.configuredBatchButton);
+                assertTrue(panel.status.getText().startsWith("Invalid batch:")); assertSame(previous, panel.latestBatch);
+                panel.batchSeeds.setText("1,2,3"); click(panel.configuredBatchButton);
+                panel.batchPreparation.addPropertyChangeListener(event -> {
+                    if (event.getNewValue() == javax.swing.SwingWorker.StateValue.DONE) { done.countDown(); }
+                }); return null;
             });
-            click(panel.cancelButton); assertNull(panel.batchPreparation); assertTrue(panel.configuredBatchButton.isEnabled()); return null;
-        });
-        assertTrue(done.await(5, TimeUnit.SECONDS));
-        edt(() -> { assertSame(previous, panel.latestBatch); assertEquals(12, panel.batchModel.getRowCount()); assertTrue(panel.batchMessage.getText().startsWith("Preparation cancelled.")); return null; });
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            edt(() -> { click(panel.cancelButton); assertNull(panel.batchPreparation); assertTrue(panel.configuredBatchButton.isEnabled()); return null; });
+            release.countDown(); assertTrue(done.await(5, TimeUnit.SECONDS));
+            edt(() -> { assertSame(previous, panel.latestBatch); assertEquals(12, panel.batchModel.getRowCount()); assertTrue(panel.batchMessage.getText().startsWith("Preparation cancelled.")); return null; });
+        } finally { release.countDown(); }
     }
 
     @Test void failedExportCanBeRetriedAndAcceptedExportFinishesOnClose() throws Exception {

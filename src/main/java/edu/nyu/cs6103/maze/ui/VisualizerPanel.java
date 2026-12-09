@@ -29,6 +29,8 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import javax.swing.*;
 
@@ -90,12 +92,18 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     SwingWorker<List<SampleMaps.Sample>, Void> batchPreparation;
     SessionUpdate latestBatch;
     private final ExecutorService fileWriter = Executors.newSingleThreadExecutor(task -> new Thread(task, "maze-export"));
+    private final BiFunction<BatchPlan, BooleanSupplier, List<SampleMaps.Sample>> batchGenerator;
     private long viewRevision, historyRevision;
     private int historyOffset;
     private boolean closed, computing, loading, saving, batchRunning, historyLoading, historyReady, hasNext, adjustingChoices, savedCurrent, exporting;
 
     public VisualizerPanel(Path database) {
+        this(database, BatchPlan::generate);
+    }
+
+    VisualizerPanel(Path database, BiFunction<BatchPlan, BooleanSupplier, List<SampleMaps.Sample>> batchGenerator) {
         super(new BorderLayout(0, 10));
+        this.batchGenerator = java.util.Objects.requireNonNull(batchGenerator, "batchGenerator");
         history = new HistoryService(database);
         playback = new ComparisonPlayback(this::renderPlayback);
         ((JSpinner.DefaultEditor) rows.getEditor()).getTextField().setColumns(3);
@@ -318,7 +326,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
             invalidateView("Preparing " + plan.mapCount() + " reproducible maps..."); batchRunning = true; tabs.setSelectedIndex(2);
             batchMessage.setText(status.getText()); long revision = viewRevision;
             batchPreparation = new SwingWorker<>() {
-                @Override protected List<SampleMaps.Sample> doInBackground() { return plan.generate(this::isCancelled); }
+                @Override protected List<SampleMaps.Sample> doInBackground() { return batchGenerator.apply(plan, this::isCancelled); }
                 @Override protected void done() {
                     if (closed || revision != viewRevision || batchPreparation != this) { return; }
                     batchPreparation = null;
