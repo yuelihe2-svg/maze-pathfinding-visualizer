@@ -56,7 +56,7 @@ class VisualizerPanelTest {
         edt(() -> {
             assertEquals(original.comparison().snapshot(), reopened.model.snapshot());
             assertEquals(original.comparison(), reopened.comparison); assertFalse(reopened.playButton.isEnabled());
-            assertFalse(reopened.saveButton.isEnabled()); assertEquals("Rerun comparison", reopened.compareButton.getText());
+            assertFalse(reopened.saveButton.isEnabled()); assertEquals("Rerun", reopened.compareButton.getText());
             click(reopened.rerunButton); return null;
         });
         await(() -> reopened.comparison != null && !reopened.playback.historical() && reopened.saveButton.isEnabled());
@@ -203,10 +203,13 @@ class VisualizerPanelTest {
         var panel = open(directory.resolve("layout.db"));
         edt(() -> {
             panel.setSize(1000, 680); layout(panel);
-            for (var control : List.of(panel.saveButton, panel.generateButton, panel.clearButton, panel.playButton, panel.finishButton)) {
+            for (var control : List.of(panel.rows, panel.columns, panel.seed, panel.passages, panel.weighted,
+                    panel.generateButton, panel.clearButton, panel.presetChoice, panel.presetButton, panel.brushChoice,
+                    panel.leftChoice, panel.rightChoice, panel.compareButton, panel.cancelButton, panel.comparisonName,
+                    panel.saveButton, panel.playButton, panel.stepButton, panel.resetButton, panel.finishButton, panel.speed)) {
                 assertTrue(control.getX() >= 0 && control.getY() >= 0);
-                assertTrue(control.getX() + control.getWidth() <= control.getParent().getWidth(), control.getText());
-                assertTrue(control.getY() + control.getHeight() <= control.getParent().getHeight(), control.getText());
+                assertTrue(control.getX() + control.getWidth() <= control.getParent().getWidth(), control.toString());
+                assertTrue(control.getY() + control.getHeight() <= control.getParent().getHeight(), control.toString());
             }
             panel.presetChoice.setSelectedIndex(2); click(panel.presetButton); layout(panel);
             panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.GRASS);

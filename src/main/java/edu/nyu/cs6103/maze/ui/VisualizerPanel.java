@@ -88,9 +88,9 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         var title = new JLabel("Maze Pathfinding Visualizer"); title.setFont(title.getFont().deriveFont(Font.BOLD, 23f));
         header.add(row(title));
         header.add(row(new JLabel("Rows"), rows, new JLabel("Columns"), columns, new JLabel("Seed"), seed,
-                new JLabel("Extra passages"), passages, weighted, generateButton, clearButton));
-        header.add(row(new JLabel("Preset"), presetChoice, presetButton, new JLabel("Brush"), brushChoice,
-                new JLabel("S = start   G = goal   Terrain: plain 1 / grass 3 / mud 5")));
+                new JLabel("Extra passages"), passages, weighted));
+        header.add(row(generateButton, clearButton, new JLabel("Preset"), presetChoice, presetButton,
+                new JLabel("Brush"), brushChoice, new JLabel("S = start   G = goal")));
         header.add(row(new JLabel("Left"), leftChoice, new JLabel("Right"), rightChoice, compareButton, cancelButton,
                 new JLabel("Name"), comparisonName, saveButton));
         add(header, BorderLayout.NORTH);
@@ -343,7 +343,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     }
     private void refreshControls() {
         boolean busy = computing || generation != null || loading || batchRunning;
-        compareButton.setEnabled(!closed && !busy && leftChoice.getSelectedItem() != rightChoice.getSelectedItem()); compareButton.setText(playback.historical() ? "Rerun comparison" : "Compare");
+        compareButton.setEnabled(!closed && !busy && leftChoice.getSelectedItem() != rightChoice.getSelectedItem()); compareButton.setText(playback.historical() ? "Rerun" : "Compare");
         cancelButton.setEnabled(!closed && busy); batchButton.setEnabled(!closed && !busy);
         for (var control : new JComponent[]{brushChoice, presetButton, presetChoice, clearButton, leftChoice, rightChoice}) { control.setEnabled(!closed && !batchRunning); }
         for (var control : new JComponent[]{generateButton, rows, columns, seed, passages, weighted}) { control.setEnabled(!closed && !batchRunning && generation == null); }
