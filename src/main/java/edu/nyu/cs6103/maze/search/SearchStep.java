@@ -4,18 +4,13 @@ import edu.nyu.cs6103.maze.model.Cell;
 import java.util.List;
 import java.util.Objects;
 
-/** One processed cell and all frontier changes from that processing step. */
-public record SearchStep(Cell current, List<FrontierUpdate> frontierUpdates) {
+/** One processed cell: remove it from frontier, then apply additions and updates. */
+public record SearchStep(int sequence, Cell processed, List<Cell> frontierAdded,
+                         List<DistanceUpdate> distanceUpdates) {
     public SearchStep {
-        Objects.requireNonNull(current, "current");
-        frontierUpdates = List.copyOf(frontierUpdates);
-    }
-
-    /** Accumulated terrain cost from the start, not queue priority or move count. */
-    public record FrontierUpdate(Cell cell, int pathCost) {
-        public FrontierUpdate {
-            Objects.requireNonNull(cell, "cell");
-            if (pathCost < 0) throw new IllegalArgumentException("Path cost cannot be negative.");
-        }
+        if (sequence < 0) { throw new IllegalArgumentException("Sequence must be nonnegative"); }
+        Objects.requireNonNull(processed, "processed");
+        frontierAdded = List.copyOf(frontierAdded);
+        distanceUpdates = List.copyOf(distanceUpdates);
     }
 }
