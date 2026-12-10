@@ -124,4 +124,5 @@ NO_PATH。线程中断会触发 CANCELLED，搜索不会清除中断状态。
 第一阶段已新增独立的 `RouteRequest` / `RoutePlanner` / `RouteResult`，支持最多
 8 个有序途经点、Dijkstra/A*、分段轨迹、整条路线指标和取消。调用示例、分段
 计费规则及界面/执行/存储接入约定见 [多途经点指南](ordered-waypoints.md)。
-该 API 尚未接入桌面控件和数据库；自动优化访问顺序留待后续阶段。
+该 API 已接入 Route planning 页签和有界后台执行。路线保存、自动优化访问顺序
+以及路线动画留待后续阶段，现有双算法回放功能不受影响。

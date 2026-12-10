@@ -2,7 +2,7 @@
 
 Boqing coordinates packaging and evidence. All required E1-E5 functionality is
 implemented, including E3's synchronized playback and history controls. The
-274-test suite covers the integrated component workflow, configurable batches and ordered-waypoint planning API. A package passing
+289-test suite covers the integrated component workflow, configurable batches and ordered-waypoint planning/editor. A package passing
 automated checks is a candidate; D1-D7 still require the native desktop evidence
 and actual member reviews listed below.
 
@@ -87,3 +87,10 @@ passed; native chooser interaction remains pending. See [experiment details](bat
 Final sign-off: **pending** for Yueli, Huixi and Boqing. Record names, date, full
 commit, package SHA-256, review evidence and any non-blocking limitations here
 when those checks have actually been performed.
+
+Ordered-route extension: component tests exercise waypoint click/coordinate entry,
+reordering, per-segment inspection, map invalidation, errors and cancellation.
+The shared bounded-worker tests reject late route callbacks and batch conflicts.
+Candidate renders include `ordered-route.png`, `ordered-route-unreachable.png`
+and `ordered-route-maximum.png`. Native mouse/keyboard review of the new tab
+remains pending; routes are session-only and have no animation or database saves.

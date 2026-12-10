@@ -44,7 +44,8 @@ public class PackageRelease {
         }
         int tests = collectTestReports(ROOT.resolve("target/surefire-reports"), evidence.resolve("surefire"));
         Path previews = ROOT.resolve("target/test-artifacts");
-        for (String preview : List.of("comparison.png", "history.png", "batch.png", "maximum-grid.png", "configured-batch.png", "batch-summary.png")) {
+        for (String preview : List.of("comparison.png", "history.png", "batch.png", "maximum-grid.png", "configured-batch.png", "batch-summary.png",
+                "ordered-route.png", "ordered-route-unreachable.png", "ordered-route-maximum.png")) {
             require(Files.isRegularFile(previews.resolve(preview)), "Missing rendered UI evidence: " + preview);
         }
         copyTree(previews, evidence.resolve("ui-rendered"));

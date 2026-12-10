@@ -302,9 +302,12 @@ class VisualizerPanelTest {
         var panel = open(directory.resolve("cancel-generation.db")); var done = new CountDownLatch(1);
         edt(() -> {
             panel.rows.setValue(51); panel.columns.setValue(51); click(panel.generateButton);
-            panel.generation.addPropertyChangeListener(event -> {
+            var worker = panel.generation;
+            worker.addPropertyChangeListener(event -> {
                 if (event.getPropertyName().equals("state") && event.getNewValue() == javax.swing.SwingWorker.StateValue.DONE) { done.countDown(); }
             });
+            // Generation may finish before listener registration; do not wait for an already-fired event.
+            if (worker.getState() == javax.swing.SwingWorker.StateValue.DONE) { done.countDown(); }
             panel.presetChoice.setSelectedIndex(3); click(panel.presetButton); return null;
         });
         assertTrue(done.await(5, TimeUnit.SECONDS));

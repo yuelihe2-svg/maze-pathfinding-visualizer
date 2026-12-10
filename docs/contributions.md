@@ -26,5 +26,7 @@ ownership and pending teammate reviews are unchanged.
 Yueli's E1/E2 extension adds the fixed-order waypoint planning API (`planning`),
 20 automated tests including an independent whole-route oracle, and the
 [ordered-waypoint handoff](ordered-waypoints.md) with an executable example.
-This records implementation scope, not a teammate review. Waypoint UI,
-execution/history integration and automatic target ordering remain future work.
+This records implementation scope, not a teammate review. The follow-up in the
+same workstream adds `WaypointPanel`, route overlays, shared-pool route execution
+and 15 integration tests at Yueli's request. Route history, route animation and
+automatic target ordering remain future work; native review is still pending.

@@ -4,6 +4,7 @@ import edu.nyu.cs6103.maze.model.Cell;
 import edu.nyu.cs6103.maze.model.GridModel;
 import edu.nyu.cs6103.maze.search.SearchResult;
 import java.awt.Color;
+import java.awt.BasicStroke;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
@@ -15,6 +16,8 @@ import java.awt.event.MouseEvent;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.Map;
+import java.util.List;
+import java.util.stream.IntStream;
 import edu.nyu.cs6103.maze.search.DistanceUpdate;
 import java.util.function.Consumer;
 import javax.swing.JPanel;
@@ -37,6 +40,14 @@ public final class GridPanel extends JPanel {
     private Set<Cell> frontier = Set.of();
     private Map<Cell, DistanceUpdate> distances = Map.of();
     private Cell current;
+    private List<Cell> waypoints = List.of();
+    private List<List<Cell>> routePaths = List.of();
+    private int selectedSegment = -1;
+    private boolean dragPainting = true;
+    private static final Color[] SEGMENT_COLORS = {
+            new Color(31, 102, 166), new Color(177, 77, 10), new Color(104, 70, 153),
+            new Color(0, 115, 95), new Color(172, 47, 91), new Color(88, 104, 20),
+            new Color(53, 83, 121), new Color(129, 78, 50), new Color(88, 61, 102)};
 
     public GridPanel(GridModel model, Consumer<Cell> onPaint) {
         this(model, onPaint, () -> { }, () -> { });
@@ -62,7 +73,7 @@ public final class GridPanel extends JPanel {
                 }
             }
             @Override public void mouseDragged(MouseEvent event) {
-                if (drawing && (event.getModifiersEx() & InputEvent.BUTTON1_DOWN_MASK) != 0) paint(event);
+                if (drawing && dragPainting && (event.getModifiersEx() & InputEvent.BUTTON1_DOWN_MASK) != 0) paint(event);
             }
             @Override public void mouseReleased(MouseEvent event) {
                 if (drawing && SwingUtilities.isLeftMouseButton(event)) {
@@ -80,9 +91,18 @@ public final class GridPanel extends JPanel {
     }
 
     public void clearResult() {
+        routePaths = List.of(); selectedSegment = -1;
         explored.clear();
         path.clear();
         frontier = Set.of(); distances = Map.of(); current = null;
+        repaint();
+    }
+
+    public void setDragPainting(boolean enabled) { dragPainting = enabled; }
+    public void setWaypoints(List<Cell> points) { waypoints = List.copyOf(points); repaint(); }
+    public void showRoute(List<List<Cell>> segments, int selected) {
+        clearResult();
+        routePaths = segments.stream().map(List::copyOf).toList(); selectedSegment = selected;
         repaint();
     }
 
@@ -121,7 +141,17 @@ public final class GridPanel extends JPanel {
         DistanceUpdate update = distances.get(cell);
         return "Row " + cell.row() + ", column " + cell.column() + ": "
                 + (model.costAt(cell) == 0 ? "wall" : "entry cost " + model.costAt(cell))
-                + (update == null ? "" : " | discovered route: " + update.pathLength() + " moves, cost " + update.pathCost());
+                + (update == null ? "" : " | discovered route: " + update.pathLength() + " moves, cost " + update.pathCost())
+                + numberedMatches(" | Waypoints ", waypoints, cell)
+                + (routePaths.stream().noneMatch(p -> p.contains(cell)) ? "" : " | Segments "
+                    + IntStream.range(0, routePaths.size()).filter(i -> routePaths.get(i).contains(cell))
+                        .mapToObj(i -> Integer.toString(i + 1)).collect(java.util.stream.Collectors.joining(", ")));
+    }
+
+    private static String numberedMatches(String prefix, List<Cell> cells, Cell cell) {
+        String indices = IntStream.range(0, cells.size()).filter(i -> cells.get(i).equals(cell))
+                .mapToObj(i -> Integer.toString(i + 1)).collect(java.util.stream.Collectors.joining(", "));
+        return indices.isEmpty() ? "" : prefix + indices;
     }
 
     @Override protected void paintComponent(Graphics graphics) {
@@ -169,6 +199,42 @@ public final class GridPanel extends JPanel {
                         g.drawString(label, x + (size - metrics.stringWidth(label)) / 2,
                                 y + (size - metrics.getHeight()) / 2 + metrics.getAscent());
                     }
+                }
+            }
+            for (int segment = 0; segment < routePaths.size(); segment++) {
+                if (selectedSegment >= 0 && segment != selectedSegment) { continue; }
+                List<Cell> cells = routePaths.get(segment);
+                g.setColor(SEGMENT_COLORS[segment % SEGMENT_COLORS.length]);
+                g.setStroke(new BasicStroke(Math.max(2f, size * 0.16f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                for (int i = 1; i < cells.size(); i++) {
+                    Cell a = cells.get(i - 1), b = cells.get(i);
+                    g.drawLine(left + a.column() * size + size / 2, top + a.row() * size + size / 2,
+                            left + b.column() * size + size / 2, top + b.row() * size + size / 2);
+                }
+            }
+            if (!routePaths.isEmpty() && size >= 16) {
+                for (Cell endpoint : model.start().equals(model.goal()) ? List.of(model.start()) : List.of(model.start(), model.goal())) {
+                    String label = endpoint.equals(model.start()) ? endpoint.equals(model.goal()) ? "S/G" : "S" : "G";
+                    g.setColor(Color.WHITE); var metrics = g.getFontMetrics();
+                    g.drawString(label, left + endpoint.column() * size + (size - metrics.stringWidth(label)) / 2,
+                            top + endpoint.row() * size + (size - metrics.getHeight()) / 2 + metrics.getAscent());
+                }
+            }
+            // Numbered markers supplement colors; repeated positions retain every index in the tooltip/list.
+            for (int i = 0; i < waypoints.size(); i++) {
+                Cell cell = waypoints.get(i);
+                if (waypoints.subList(0, i).contains(cell)) { continue; }
+                int x = left + cell.column() * size, y = top + cell.row() * size;
+                int diameter = Math.max(3, Math.min(size - 2, 28));
+                g.setColor(new Color(36, 43, 58));
+                g.fillOval(x + (size - diameter) / 2, y + (size - diameter) / 2, diameter, diameter);
+                if (size >= 16) {
+                    String label = (cell.equals(model.start()) ? "S" : cell.equals(model.goal()) ? "G" : "")
+                            + (i + 1) + (waypoints.subList(i + 1, waypoints.size()).contains(cell) ? "+" : "");
+                    g.setFont(getFont().deriveFont(Font.BOLD, Math.max(9f, Math.min(14f, size * 0.36f))));
+                    g.setColor(Color.WHITE); var metrics = g.getFontMetrics();
+                    g.drawString(label, x + (size - metrics.stringWidth(label)) / 2,
+                            y + (size - metrics.getHeight()) / 2 + metrics.getAscent());
                 }
             }
         } finally {
