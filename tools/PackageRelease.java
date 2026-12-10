@@ -46,7 +46,8 @@ public class PackageRelease {
         Path previews = ROOT.resolve("target/test-artifacts");
         for (String preview : List.of("comparison.png", "history.png", "batch.png", "maximum-grid.png", "configured-batch.png", "batch-summary.png",
                 "ordered-route.png", "ordered-route-unreachable.png", "ordered-route-maximum.png",
-                "optimized-route.png", "optimized-route-minimum.png", "route-search-replay.png", "route-search-replay-minimum.png")) {
+                "optimized-route.png", "optimized-route-minimum.png", "route-search-replay.png", "route-search-replay-minimum.png",
+                "route-all-costs.png", "route-all-costs-minimum.png")) {
             require(Files.isRegularFile(previews.resolve(preview)), "Missing rendered UI evidence: " + preview);
         }
         copyTree(previews, evidence.resolve("ui-rendered"));

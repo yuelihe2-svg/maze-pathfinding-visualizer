@@ -61,6 +61,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     final JButton randomSeedButton = new JButton("Random seed");
     final JSpinner passages = new JSpinner(new SpinnerNumberModel(0.15, 0.0, 1.0, 0.05));
     final JCheckBox weighted = new JCheckBox("Weighted terrain", true);
+    final JCheckBox showAllCosts = new JCheckBox("Show all costs");
     final JButton generateButton = new JButton("Generate"), clearButton = new JButton("Empty grid"), presetButton = new JButton("Load preset");
     final JButton compareButton = new JButton("Compare"), cancelButton = new JButton("Cancel work");
     final JButton undoButton = new JButton("Undo"), redoButton = new JButton("Redo");
@@ -153,7 +154,12 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         header.add(row(title));
         header.add(row(new JLabel("Rows"), rows, new JLabel("Columns"), columns, new JLabel("Seed"), seed, randomSeedButton,
                 new JLabel("Extra passages"), passages, weighted));
-        header.add(row(generateButton, clearButton, new JLabel("Preset"), presetChoice, presetButton));
+        header.add(row(generateButton, clearButton, new JLabel("Preset"), presetChoice, presetButton,
+                showAllCosts, new JLabel("Numbers = entry cost; 1 hidden by default.")));
+        showAllCosts.setToolTipText("Display entry costs in both Comparison and Route planning. Tiny cells: hover for costs.");
+        showAllCosts.addActionListener(event -> {
+            for (var grid : List.of(leftGrid, rightGrid, waypointPanel.grid)) grid.setShowAllCosts(showAllCosts.isSelected());
+        });
         var mapControls = row(new JLabel("Brush"), brushChoice, undoButton, redoButton, new JLabel("S = start   G = goal"));
         var comparisonControls = row(new JLabel("Left"), leftChoice, new JLabel("Right"), rightChoice, compareButton, cancelButton,
                 new JLabel("Name"), comparisonName, saveButton);

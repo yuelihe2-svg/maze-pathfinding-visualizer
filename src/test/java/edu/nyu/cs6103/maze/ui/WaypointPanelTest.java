@@ -258,7 +258,17 @@ class WaypointPanelTest {
             assertEquals(1, view.playback.view().processed()); assertFalse(view.playback.playing());
             render(panel, "route-search-replay.png", 1240, 850);
             render(panel, "route-search-replay-minimum.png", 1000, 680);
-            for (var control : List.of(view.playButton, view.stepButton, view.resetButton, view.finishButton, view.speedLabel, view.timelineLabel)) {
+            var displayedResult = view.result; int replayPosition = view.playback.position();
+            click(view.playButton);
+            panel.showAllCosts.doClick(0);
+            assertTrue(panel.leftGrid.isShowingAllCosts()); assertTrue(panel.rightGrid.isShowingAllCosts());
+            assertTrue(view.grid.isShowingAllCosts()); assertTrue(view.playback.playing());
+            assertSame(displayedResult, view.result); assertEquals(replayPosition, view.playback.position());
+            render(panel, "route-all-costs.png", 1240, 850);
+            render(panel, "route-all-costs-minimum.png", 1000, 680);
+            panel.showAllCosts.doClick(0); assertFalse(view.grid.isShowingAllCosts());
+            assertSame(displayedResult, view.result); click(view.playButton);
+            for (var control : List.of(view.playButton, view.stepButton, view.resetButton, view.finishButton, view.speedLabel, view.timelineLabel, panel.showAllCosts)) {
                 var bounds = SwingUtilities.convertRectangle(control.getParent(), control.getBounds(), panel);
                 assertTrue(bounds.x >= 0 && bounds.x + bounds.width <= panel.getWidth(), control.toString());
                 assertTrue(bounds.y >= 0 && bounds.y + bounds.height <= panel.getHeight());

@@ -27,8 +27,7 @@ import javax.swing.SwingUtilities;
 public final class GridPanel extends JPanel {
     private static final Color WALL = new Color(44, 55, 66);
     private static final Color PLAIN = new Color(245, 247, 249);
-    private static final Color GRASS = new Color(214, 235, 207);
-    private static final Color MUD = new Color(237, 206, 167);
+    private static final Color COMPLETED_LEG = new Color(142, 149, 157);
     private static final Color EXPLORED = new Color(216, 234, 250);
     private static final Color PATH = new Color(48, 116, 191);
     private static final Color FRONTIER = new Color(250, 222, 141);
@@ -43,11 +42,7 @@ public final class GridPanel extends JPanel {
     private List<Cell> waypoints = List.of();
     private List<List<Cell>> routePaths = List.of();
     private int selectedSegment = -1;
-    private boolean dragPainting = true;
-    private static final Color[] SEGMENT_COLORS = {
-            new Color(31, 102, 166), new Color(177, 77, 10), new Color(104, 70, 153),
-            new Color(0, 115, 95), new Color(172, 47, 91), new Color(88, 104, 20),
-            new Color(53, 83, 121), new Color(129, 78, 50), new Color(88, 61, 102)};
+    private boolean dragPainting = true, showAllCosts, routeReplay;
 
     public GridPanel(GridModel model, Consumer<Cell> onPaint) {
         this(model, onPaint, () -> { }, () -> { });
@@ -91,7 +86,7 @@ public final class GridPanel extends JPanel {
     }
 
     public void clearResult() {
-        routePaths = List.of(); selectedSegment = -1;
+        routePaths = List.of(); selectedSegment = -1; routeReplay = false;
         explored.clear();
         path.clear();
         frontier = Set.of(); distances = Map.of(); current = null;
@@ -99,6 +94,8 @@ public final class GridPanel extends JPanel {
     }
 
     public void setDragPainting(boolean enabled) { dragPainting = enabled; }
+    public void setShowAllCosts(boolean enabled) { showAllCosts = enabled; repaint(); }
+    public boolean isShowingAllCosts() { return showAllCosts; }
     public void setWaypoints(List<Cell> points) { waypoints = List.copyOf(points); repaint(); }
     public void showRoute(List<List<Cell>> segments, int selected) {
         clearResult();
@@ -115,7 +112,7 @@ public final class GridPanel extends JPanel {
     }
 
     public void showReplay(ComparisonPlayback.View view) {
-        routePaths = List.of(); selectedSegment = -1;
+        routePaths = List.of(); selectedSegment = -1; routeReplay = false;
         explored.clear(); explored.addAll(view.visited());
         path.clear(); path.addAll(view.path());
         frontier = view.frontier(); distances = view.distances(); current = view.current();
@@ -124,6 +121,7 @@ public final class GridPanel extends JPanel {
 
     public void showRouteReplay(ComparisonPlayback.View view, List<List<Cell>> completedSegments) {
         showReplay(view);
+        routeReplay = true;
         routePaths = completedSegments.stream().map(List::copyOf).toList();
         repaint();
     }
@@ -138,7 +136,7 @@ public final class GridPanel extends JPanel {
             label.setForeground(i == 2 ? Color.WHITE : Color.BLACK);
             label.setBorder(javax.swing.BorderFactory.createEmptyBorder(2, 4, 2, 4)); legend.add(label);
         }
-        legend.add(new javax.swing.JLabel(route ? "Outline = current cell. Lines = completed legs. Hover for costs."
+        legend.add(new javax.swing.JLabel(route ? "Outline = current cell. Gray lines = completed legs. Hover for costs."
                 : "Outlined cell = current step. Hover for cell and route costs."));
         return legend;
     }
@@ -189,12 +187,7 @@ public final class GridPanel extends JPanel {
                 for (int column = 0; column < model.columns(); column++) {
                     Cell cell = new Cell(row, column);
                     int cost = model.costAt(cell);
-                    Color color = switch (cost) {
-                        case 0 -> WALL;
-                        case 3 -> GRASS;
-                        case 5 -> MUD;
-                        default -> PLAIN;
-                    };
+                    Color color = cost == 0 ? WALL : PLAIN;
                     if (explored.contains(cell)) color = EXPLORED;
                     if (frontier.contains(cell)) color = FRONTIER;
                     if (path.contains(cell)) color = PATH;
@@ -211,7 +204,7 @@ public final class GridPanel extends JPanel {
                         g.drawRect(x + 1, y + 1, size - 2, size - 2);
                     }
 
-                    String label = cost > 1 ? Integer.toString(cost) : "";
+                    String label = "";
                     if (cell.equals(model.start())) label = "S";
                     if (cell.equals(model.goal())) label = cell.equals(model.start()) ? "S/G" : "G";
                     boolean whiteText = path.contains(cell) || cell.equals(model.start()) || cell.equals(model.goal());
@@ -226,8 +219,8 @@ public final class GridPanel extends JPanel {
             for (int segment = 0; segment < routePaths.size(); segment++) {
                 if (selectedSegment >= 0 && segment != selectedSegment) { continue; }
                 List<Cell> cells = routePaths.get(segment);
-                g.setColor(SEGMENT_COLORS[segment % SEGMENT_COLORS.length]);
-                g.setStroke(new BasicStroke(Math.max(2f, size * 0.16f), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.setColor(routeReplay ? COMPLETED_LEG : PATH);
+                g.setStroke(new BasicStroke(Math.max(2f, size * (routeReplay ? 0.07f : 0.12f)), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                 for (int i = 1; i < cells.size(); i++) {
                     Cell a = cells.get(i - 1), b = cells.get(i);
                     g.drawLine(left + a.column() * size + size / 2, top + a.row() * size + size / 2,
@@ -257,6 +250,25 @@ public final class GridPanel extends JPanel {
                     g.setColor(Color.WHITE); var metrics = g.getFontMetrics();
                     g.drawString(label, x + (size - metrics.stringWidth(label)) / 2,
                             y + (size - metrics.getHeight()) / 2 + metrics.getAscent());
+                }
+            }
+            // Keep entry costs separate from S/G and target identities, and above route overlays.
+            // Tiny cells use hover details rather than overlapping unreadable labels.
+            if (size >= 16) {
+                g.setFont(getFont().deriveFont(Font.BOLD, Math.max(9f, Math.min(14f, size * 0.24f))));
+                var metrics = g.getFontMetrics();
+                for (int row = 0; row < model.rows(); row++) {
+                    for (int column = 0; column < model.columns(); column++) {
+                        Cell cell = new Cell(row, column); int cost = model.costAt(cell);
+                        boolean identity = cell.equals(model.start()) || cell.equals(model.goal()) || waypoints.contains(cell);
+                        if (cost == 0 || !showAllCosts && cost == 1 || identity && size < 48) continue;
+                        String label = Integer.toString(cost);
+                        int x = left + column * size + 2, y = top + row * size + 2;
+                        g.setColor(PLAIN);
+                        g.fillRect(x, y, metrics.stringWidth(label) + 2, metrics.getAscent() + 1);
+                        g.setColor(new Color(64, 71, 78));
+                        g.drawString(label, x + 1, y + metrics.getAscent());
+                    }
                 }
             }
         } finally {

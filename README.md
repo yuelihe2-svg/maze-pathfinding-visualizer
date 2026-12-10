@@ -112,6 +112,12 @@ See the release checklist for the remaining GUI and team acceptance gates.
 
 Both grids share one editor model and consume immutable snapshots. Generation,
 search and storage run off the EDT. Moves are NESW and charge the entered cell, excluding start.
+Terrain uses a neutral background: only costs 3/5 are labeled by default; unmarked
+ordinary cells cost 1. **Show all costs** also labels 1, across Comparison and Route
+planning. Costs sit in cell corners, separate from S/G and waypoint numbers.
+Tiny cells use hover details to avoid overlapping text. Search-state colors are
+yellow frontier, light-blue explored and blue final path; completed route legs
+use thin gray lines during replay. Toggling labels does not change results or playback.
 BFS minimizes moves; Dijkstra/A* minimize cost; DFS promises a valid route.
 All algorithms support deterministic replay steps, metrics-only execution, and
 cancellation. The suite has **313 tests**, including independent path and optimum
