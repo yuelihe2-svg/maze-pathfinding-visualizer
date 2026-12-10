@@ -252,22 +252,25 @@ public final class GridPanel extends JPanel {
                             y + (size - metrics.getHeight()) / 2 + metrics.getAscent());
                 }
             }
-            // Keep entry costs separate from S/G and target identities, and above route overlays.
-            // Tiny cells use hover details rather than overlapping unreadable labels.
+            // Center costs as in the original comparison view; S/G and waypoint identities take priority.
+            // Tiny cells and identity markers retain exact costs in hover details.
             if (size >= 16) {
-                g.setFont(getFont().deriveFont(Font.BOLD, Math.max(9f, Math.min(14f, size * 0.24f))));
+                g.setFont(getFont().deriveFont(Font.BOLD, Math.max(9f, Math.min(17f, size * 0.40f))));
                 var metrics = g.getFontMetrics();
                 for (int row = 0; row < model.rows(); row++) {
                     for (int column = 0; column < model.columns(); column++) {
                         Cell cell = new Cell(row, column); int cost = model.costAt(cell);
                         boolean identity = cell.equals(model.start()) || cell.equals(model.goal()) || waypoints.contains(cell);
-                        if (cost == 0 || !showAllCosts && cost == 1 || identity && size < 48) continue;
+                        if (cost == 0 || !showAllCosts && cost == 1 || identity) continue;
                         String label = Integer.toString(cost);
-                        int x = left + column * size + 2, y = top + row * size + 2;
-                        g.setColor(PLAIN);
-                        g.fillRect(x, y, metrics.stringWidth(label) + 2, metrics.getAscent() + 1);
-                        g.setColor(new Color(64, 71, 78));
-                        g.drawString(label, x + 1, y + metrics.getAscent());
+                        int x = left + column * size + (size - metrics.stringWidth(label)) / 2;
+                        int y = top + row * size + (size - metrics.getHeight()) / 2 + metrics.getAscent();
+                        if (routePaths.stream().anyMatch(segment -> segment.contains(cell))) {
+                            g.setColor(path.contains(cell) ? PATH : frontier.contains(cell) ? FRONTIER : explored.contains(cell) ? EXPLORED : PLAIN);
+                            g.fillRect(x - 2, y - metrics.getAscent(), metrics.stringWidth(label) + 4, metrics.getHeight());
+                        }
+                        g.setColor(path.contains(cell) ? Color.WHITE : new Color(64, 71, 78));
+                        g.drawString(label, x, y);
                     }
                 }
             }
