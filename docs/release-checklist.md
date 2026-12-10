@@ -2,7 +2,8 @@
 
 Boqing coordinates packaging and evidence. All required E1-E5 functionality is
 implemented, including E3's synchronized playback and history controls. The
-289-test suite covers the integrated component workflow, configurable batches and ordered-waypoint planning/editor. A package passing
+313-test suite covers the integrated component workflow, configurable batches,
+ordered-waypoint planning, optimal waypoint ordering and route search replay. A package passing
 automated checks is a candidate; D1-D7 still require the native desktop evidence
 and actual member reviews listed below.
 
@@ -29,7 +30,8 @@ The source/build revision is consistent, but byte-for-byte reproducible ZIPs are
 not claimed: logs, timings and build timestamps vary.
 
 CI runs this same command on Java 21 and 25 and uploads an artifact for each.
-Choose artifacts from the intended **dev commit** when rehearsing a candidate;
+Choose artifacts from the intended **dev commit** when rehearsing a candidate
+or the promoted **prod commit** when distributing a release;
 a pull-request artifact can identify GitHub's temporary merge commit. Check the
 full revision in `release.properties` against the workflow run. CI artifact
 retention is 14 days, so download the agreed candidate for submission.
@@ -88,9 +90,13 @@ Final sign-off: **pending** for Yueli, Huixi and Boqing. Record names, date, ful
 commit, package SHA-256, review evidence and any non-blocking limitations here
 when those checks have actually been performed.
 
-Ordered-route extension: component tests exercise waypoint click/coordinate entry,
-reordering, per-segment inspection, map invalidation, errors and cancellation.
-The shared bounded-worker tests reject late route callbacks and batch conflicts.
-Candidate renders include `ordered-route.png`, `ordered-route-unreachable.png`
-and `ordered-route-maximum.png`. Native mouse/keyboard review of the new tab
-remains pending; routes are session-only and have no animation or database saves.
+Waypoint extension: component tests exercise click/coordinate entry, reordering,
+per-segment inspection, exact order optimization, original/optimized result
+switching, search replay/seek, map invalidation, errors and cancellation.
+Independent Floyd-Warshall and exhaustive-permutation oracles check the optimizer;
+shared bounded-worker tests reject late route callbacks and batch conflicts.
+Candidate renders include ordered/optimized routes, search replay and terrain-cost
+labels at normal and minimum window sizes. The package also runs both waypoint
+examples. Native mouse/keyboard acceptance of optimization, replay and the shared
+cost-label toggle remains pending; routes are session-only and are not saved to
+the comparison history database.

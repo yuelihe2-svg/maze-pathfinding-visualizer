@@ -16,11 +16,18 @@ are under `resources/fixtures/v1/`.
   revisits, zero-length legs, failed segments, cancellation, immutable requests,
   maximum grids and concurrent callers. An independent whole-route state oracle
   validates 80 seeded random maps for both Dijkstra and A*.
-- `RouteExecutionTest`: 6 shared-pool checks for off-thread work, cancellation,
-  queued/late callbacks, retry, close, bounded workers and route/batch conflicts.
-- `WaypointPanelTest`: 9 EDT integration checks for map/coordinate input,
+- `RouteOptimizerTest`: 8 checks for exact ordering against independent
+  Floyd-Warshall and exhaustive-permutation oracles, directed entry costs,
+  duplicate targets, stable ties, maximum grids and cancellation checkpoints.
+- `RouteExecutionTest`: 10 shared-pool checks for off-thread work, cancellation,
+  queued/late callbacks, retry, close, bounded workers, route/batch conflicts
+  and optional trace delivery for manual and optimized routes.
+- `RoutePlaybackTest`: 7 checks for recorded search frames, fresh per-leg state,
+  bidirectional seeking, pause/reset/invalidation, failed legs and maximum maps.
+- `WaypointPanelTest`: 14 EDT integration checks for map/coordinate input,
   ordering, moving/removing points, full and selected paths, unreachable legs,
-  map replacement, errors, cancellation, batch guards and minimum-size renders.
+  map replacement, errors, cancellation, batch guards, minimum-size renders,
+  original/optimized result switching and route playback controls.
 - `StarterGridModelTest`: wall/terrain adapters, encoded imports, and no-op edits.
 - `SearchAlgorithmTest`: table-driven starter cases, both compatibility adapters
   on F1-F6, legacy cancellation, and shared replay/correctness assertions.
@@ -56,8 +63,9 @@ every successful route. Algorithm agreement alone is not the correctness oracle.
 
 See [E1/E2 expected answers and local results](../../docs/e1-e2-validation.md)
 and [E4/E5 validation evidence](../../docs/e4-e5-handoff.md#validation-evidence-and-remaining-integration).
-The suite has 289 tests. `target/test-artifacts/` contains headless rendered
-comparison/history/batch/maximum-grid/configured-batch/summary views, bundled
-as `validation/ui-rendered/`.
+The suite has 313 tests. `target/test-artifacts/` contains headless rendered
+comparison/history/batch/maximum-grid/configured-batch/summary views, plus
+ordered/optimized routes, search replay and terrain-cost labels, bundled as
+`validation/ui-rendered/`.
 These tests do not replace native desktop input checks or the team's release
 sign-off. See [E3 evidence](../../docs/e3-handoff.md).
