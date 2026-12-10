@@ -52,6 +52,8 @@ public class PackageRelease {
                 ROOT, evidence.resolve("algorithms.log"));
         run("E1/E2 integration", List.of(JAVA, "-Djava.awt.headless=true", "-cp", jar.toString(), "examples/E1E2Quickstart.java"),
                 ROOT, evidence.resolve("e1-e2.log"));
+        run("Ordered waypoint planning", List.of(JAVA, "-Djava.awt.headless=true", "-cp", jar.toString(), "examples/OrderedWaypoints.java"),
+                ROOT, evidence.resolve("ordered-waypoints.log"));
         run("Persistence across JVM restarts", List.of(JAVA, "-Djava.awt.headless=true", "-cp", jar.toString(),
                 "examples/PersistenceRestartCheck.java", jar.toString()), ROOT, evidence.resolve("restart.log"));
         run("Configured batch and CSV export", List.of(JAVA, "-Djava.awt.headless=true", "-cp", jar.toString(),

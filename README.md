@@ -11,6 +11,7 @@ Dijkstra, and A* on editable weighted mazes.
 - [E4/E5 integration guide](docs/e4-e5-handoff.md): bounded workers, cancellation, preset batches, and transactional SQLite history.
 - [E3 interface and acceptance](docs/e3-handoff.md): complete desktop workflow, playback, history, and UI test evidence.
 - [Configurable experiments](docs/batch-experiments.md): random seeds, size/terrain sweeps, grouped statistics and CSV export.
+- [Ordered waypoint planning](docs/ordered-waypoints.md): stage-one minimum-cost route API and runnable example; waypoint UI, persistence and automatic ordering are future stages.
 - [Validation evidence](docs/e1-e2-validation.md): fixtures F1-F6, independent correctness checks, and measured optimization results.
 - [Backlog](docs/backlog.md): workstreams and integration order.
 - [Candidate packaging and release checklist](docs/release-checklist.md): one-command distribution, evidence, and remaining D1-D7 gates.
@@ -99,7 +100,7 @@ Both grids share one editor model and consume immutable snapshots. Generation,
 search and storage run off the EDT. Moves are NESW and charge the entered cell, excluding start.
 BFS minimizes moves; Dijkstra/A* minimize cost; DFS promises a valid route.
 All algorithms support deterministic replay steps, metrics-only execution, and
-cancellation. The suite has **254 tests**, including independent path and optimum
+cancellation. The suite has **274 tests**, including independent path and optimum
 checks; see the linked validation evidence for limits.
 
 | Owner | GitHub | Completed / remaining work |

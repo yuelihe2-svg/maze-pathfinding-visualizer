@@ -66,3 +66,12 @@ reviews, and remaining defects. The proposal's optional CSV/configurable-batch
 extension is now implemented for generated map sets; the proposal PDF remains
 the original scope document. Importing arbitrary external map collections is not
 part of this extension.
+
+## Ordered-waypoint extension, stage one
+
+The E1/E2 planning API now solves a fixed sequence of up to eight waypoints using
+Dijkstra or A*, retaining per-segment traces and cancellation/failure diagnostics.
+See [handoff and executable example](ordered-waypoints.md). Stage two adds native
+waypoint editing, execution-service integration and transactional route storage;
+automatic visit-order optimization is a separate later stage. These remaining
+items are not claimed complete by the stage-one API tests.

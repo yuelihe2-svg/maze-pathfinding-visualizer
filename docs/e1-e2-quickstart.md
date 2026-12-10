@@ -76,9 +76,10 @@ cancelled.set(true);
 清空旧结果 → 启动新会话**。回调回到 EDT 后必须先比较 captured session ID 与当前值，
 不匹配直接丢弃，包括错误回调。不要把旧取消标记重新设为 false 后复用。
 
-现有 [MazeFrame](../src/main/java/edu/nyu/cs6103/maze/ui/MazeFrame.java) 的
-`clearSearch` / `runSearch` 展示了 SwingWorker 与旧回调过滤，但还不是完整的
-双任务有界执行服务。`Future.cancel(true)` 后 `get()` 可能抛 `CancellationException`，
+现有 [VisualizerPanel](../src/main/java/edu/nyu/cs6103/maze/ui/VisualizerPanel.java)
+调用 `ExperimentService` 完成有界执行和旧搜索回调过滤，`HistoryService` 负责数据库工作。
+`MazeFrame` 现在只负责宿主窗口，旧版 `clearSearch` / `runSearch` 已不再存在。
+`Future.cancel(true)` 后 `get()` 可能抛 `CancellationException`，
 不保证仍能拿到搜索内部产生的部分结果。
 
 批量运行用 `new SearchOptions(false, cancelled::get)`，不保留回放。
@@ -117,3 +118,10 @@ NO_PATH。线程中断会触发 CANCELLED，搜索不会清除中断状态。
 - 保存并重启恢复后墙、隐藏代价、端点和可选设置一致；模拟失败不留下半条会话。
 
 这些是 E3–E6 后续验收点，不是本示例已完成的 GUI、并发与数据库测试。
+
+## 多途经点扩展
+
+第一阶段已新增独立的 `RouteRequest` / `RoutePlanner` / `RouteResult`，支持最多
+8 个有序途经点、Dijkstra/A*、分段轨迹、整条路线指标和取消。调用示例、分段
+计费规则及界面/执行/存储接入约定见 [多途经点指南](ordered-waypoints.md)。
+该 API 尚未接入桌面控件和数据库；自动优化访问顺序留待后续阶段。

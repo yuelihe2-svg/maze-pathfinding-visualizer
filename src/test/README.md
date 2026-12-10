@@ -12,6 +12,10 @@ are under `resources/fixtures/v1/`.
   cancellation/interruption, and 40 seeded randomized maps.
 - `PathValidatorTest`: independently checked adjacency, bounds, walls, endpoints,
   cost excluding start, and intentionally invalid or misreported routes.
+- `RoutePlannerTest`: 20 ordered-waypoint API checks covering weighted joins,
+  revisits, zero-length legs, failed segments, cancellation, immutable requests,
+  maximum grids and concurrent callers. An independent whole-route state oracle
+  validates 80 seeded random maps for both Dijkstra and A*.
 - `StarterGridModelTest`: wall/terrain adapters, encoded imports, and no-op edits.
 - `SearchAlgorithmTest`: table-driven starter cases, both compatibility adapters
   on F1-F6, legacy cancellation, and shared replay/correctness assertions.
@@ -47,7 +51,7 @@ every successful route. Algorithm agreement alone is not the correctness oracle.
 
 See [E1/E2 expected answers and local results](../../docs/e1-e2-validation.md)
 and [E4/E5 validation evidence](../../docs/e4-e5-handoff.md#validation-evidence-and-remaining-integration).
-The suite has 254 tests. `target/test-artifacts/` contains headless rendered
+The suite has 274 tests. `target/test-artifacts/` contains headless rendered
 comparison/history/batch/maximum-grid/configured-batch/summary views, bundled
 as `validation/ui-rendered/`.
 These tests do not replace native desktop input checks or the team's release
