@@ -22,3 +22,11 @@ The subsequent configurable-experiment extension is in Boqing's workstream:
 random seed controls, `BatchPlan`, bounded consumers, grouped `BatchReport`
 statistics, CSV export and 26 additional automated checks. The original planned
 ownership and pending teammate reviews are unchanged.
+
+Yueli's E1/E2 extension adds the fixed-order waypoint planning API (`planning`),
+20 automated tests including an independent whole-route oracle, and the
+[ordered-waypoint handoff](ordered-waypoints.md) with an executable example.
+This records implementation scope, not a teammate review. The follow-up in the
+same workstream adds `WaypointPanel`, route overlays, shared-pool route execution
+and 15 integration tests at Yueli's request. Route history, route animation and
+automatic target ordering remain future work; native review is still pending.

@@ -6,6 +6,7 @@ import edu.nyu.cs6103.maze.execution.BatchPlan;
 import edu.nyu.cs6103.maze.execution.BatchReport;
 import edu.nyu.cs6103.maze.execution.ExperimentService;
 import edu.nyu.cs6103.maze.execution.SessionUpdate;
+import edu.nyu.cs6103.maze.planning.RouteRequest;
 import edu.nyu.cs6103.maze.model.Cell;
 import edu.nyu.cs6103.maze.model.GenerationSettings;
 import edu.nyu.cs6103.maze.model.GridModel;
@@ -92,7 +93,8 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     final JLabel batchMessage = new JLabel("Configure generated maps or run the three fixed presets. Maximum 200 maps / 800 searches.");
     final JTabbedPane batchViews = new JTabbedPane();
     final JTabbedPane tabs = new JTabbedPane();
-    final ExperimentService execution = new ExperimentService();
+    final ExperimentService execution;
+    final WaypointPanel waypointPanel;
     final HistoryService history;
     final ComparisonPlayback playback;
     private final UndoManager editHistory = new UndoManager();
@@ -106,18 +108,34 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     SessionUpdate latestBatch;
     private final ExecutorService fileWriter = Executors.newSingleThreadExecutor(task -> new Thread(task, "maze-export"));
     private final BiFunction<BatchPlan, BooleanSupplier, List<SampleMaps.Sample>> batchGenerator;
+    private final java.util.function.Function<GenerationSettings, GridSnapshot> mazeGenerator;
     private long viewRevision, historyRevision;
     private int historyOffset;
     private boolean closed, computing, loading, saving, batchRunning, historyLoading, historyReady, hasNext, adjustingChoices, savedCurrent, exporting;
     private boolean updatingTimeline;
+    private boolean routeComputing;
 
     public VisualizerPanel(Path database) {
         this(database, BatchPlan::generate);
     }
 
     VisualizerPanel(Path database, BiFunction<BatchPlan, BooleanSupplier, List<SampleMaps.Sample>> batchGenerator) {
+        this(database, batchGenerator, new ExperimentService());
+    }
+
+    VisualizerPanel(Path database, BiFunction<BatchPlan, BooleanSupplier, List<SampleMaps.Sample>> batchGenerator,
+                    ExperimentService execution) {
+        this(database, batchGenerator, execution, settings -> new MazeGenerator().generate(settings));
+    }
+
+    VisualizerPanel(Path database, BiFunction<BatchPlan, BooleanSupplier, List<SampleMaps.Sample>> batchGenerator,
+                    ExperimentService execution, java.util.function.Function<GenerationSettings, GridSnapshot> mazeGenerator) {
         super(new BorderLayout(0, 10));
+        this.execution = java.util.Objects.requireNonNull(execution);
+        this.mazeGenerator = java.util.Objects.requireNonNull(mazeGenerator);
         this.batchGenerator = java.util.Objects.requireNonNull(batchGenerator, "batchGenerator");
+        waypointPanel = new WaypointPanel(model, () -> invalidateView("Waypoints changed. Plan the new route."),
+                this::planRoute, this::cancelWork);
         history = new HistoryService(database);
         playback = new ComparisonPlayback(this::renderPlayback);
         editHistory.setLimit(100);
@@ -136,9 +154,10 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         header.add(row(new JLabel("Rows"), rows, new JLabel("Columns"), columns, new JLabel("Seed"), seed, randomSeedButton,
                 new JLabel("Extra passages"), passages, weighted));
         header.add(row(generateButton, clearButton, new JLabel("Preset"), presetChoice, presetButton));
-        header.add(row(new JLabel("Brush"), brushChoice, undoButton, redoButton, new JLabel("S = start   G = goal")));
-        header.add(row(new JLabel("Left"), leftChoice, new JLabel("Right"), rightChoice, compareButton, cancelButton,
-                new JLabel("Name"), comparisonName, saveButton));
+        var mapControls = row(new JLabel("Brush"), brushChoice, undoButton, redoButton, new JLabel("S = start   G = goal"));
+        var comparisonControls = row(new JLabel("Left"), leftChoice, new JLabel("Right"), rightChoice, compareButton, cancelButton,
+                new JLabel("Name"), comparisonName, saveButton);
+        header.add(mapControls); header.add(comparisonControls);
         add(header, BorderLayout.NORTH);
 
         var views = new JPanel(new GridLayout(1, 2, 14, 0));
@@ -189,6 +208,11 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         batchPanel.add(batchViews, BorderLayout.CENTER);
         batchPanel.add(new JLabel("<html>Found % = found / (found + no path). Cancelled, errors and pending are excluded; cost/moves average successful paths only.<br>Generated mazes are connected. Timings are descriptive, not a speed ranking. Export the selected table before closing.</html>"), BorderLayout.SOUTH);
         tabs.addTab("Batch experiments", batchPanel); add(tabs, BorderLayout.CENTER);
+        tabs.addTab("Route planning", waypointPanel);
+        tabs.addChangeListener(event -> {
+            boolean routeTab = tabs.getSelectedComponent() == waypointPanel;
+            mapControls.setVisible(!routeTab); comparisonControls.setVisible(!routeTab); header.revalidate();
+        });
         status.setBorder(BorderFactory.createEmptyBorder(3, 0, 0, 0)); add(status, BorderLayout.SOUTH);
 
         leftGrid.getAccessibleContext().setAccessibleName("Left algorithm maze"); rightGrid.getAccessibleContext().setAccessibleName("Right algorithm maze");
@@ -315,6 +339,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
             };
             if (changed) {
                 invalidateView("Map edited. Compare to compute new traces.");
+                waypointPanel.mapChanged(model, false);
                 if (before != null) { recordMapChange(before, model.snapshot()); }
             }
         } catch (IllegalArgumentException failure) { status.setText(failure.getMessage()); }
@@ -323,6 +348,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         viewRevision++; execution.invalidate();
         if (generation != null) { generation.cancel(true); generation = null; }
         computing = false; loading = false; comparison = null; savedCurrent = false;
+        routeComputing = false; waypointPanel.clearResult();
         playback.clear(); leftGrid.clearResult(); rightGrid.clearResult();
         caption.setText(model.rows() + " × " + model.columns() + " · Both views share the same map. Edit either grid.");
         status.setText(message); refreshControls();
@@ -333,6 +359,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     }
     private void applySnapshot(GridSnapshot snapshot) {
         model = new GridModel(snapshot); leftGrid.setModel(model); rightGrid.setModel(model);
+        waypointPanel.mapChanged(model, true);
         rows.setValue(model.rows()); columns.setValue(model.columns());
         caption.setText(model.rows() + " × " + model.columns() + " · Both views share the same map. Edit either grid.");
         snapshot.generationSettings().ifPresent(settings -> {
@@ -361,7 +388,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
                     ((Number) passages.getValue()).doubleValue(), weighted.isSelected());
             invalidateView("Generating maze..."); long revision = viewRevision;
             generation = new SwingWorker<>() {
-                @Override protected GridSnapshot doInBackground() { return new MazeGenerator().generate(settings); }
+                @Override protected GridSnapshot doInBackground() { return mazeGenerator.apply(settings); }
                 @Override protected void done() {
                     if (closed || revision != viewRevision || generation != this) { return; }
                     generation = null;
@@ -391,10 +418,28 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         refreshControls();
     }
     private void cancelWork() {
-        if (batchPreparation != null) {
+        if (routeComputing) {
+            execution.cancel();
+        } else if (batchPreparation != null) {
             batchPreparation.cancel(true); batchPreparation = null; batchRunning = false;
             batchMessage.setText("Preparation cancelled. Previous results, if any, are retained."); status.setText(batchMessage.getText()); refreshControls();
         } else if (batchRunning) { execution.cancel(); } else { invalidateView("Work cancelled. No old result will replace this map."); }
+    }
+    private void planRoute(RouteRequest request) {
+        if (closed || batchRunning) { return; }
+        finishEditStroke(); invalidateView("Planning ordered route...");
+        routeComputing = true; tabs.setSelectedComponent(waypointPanel);
+        try {
+            execution.startRoute(request, update -> {
+                if (closed) { return; }
+                routeComputing = !update.finished(); waypointPanel.accept(update);
+                status.setText(waypointPanel.message.getText()); refreshControls();
+            });
+        } catch (RuntimeException failure) {
+            routeComputing = false; waypointPanel.message.setText("Planning failed: " + message(failure));
+            status.setText(waypointPanel.message.getText());
+        }
+        refreshControls();
     }
     private void runBatch() {
         finishEditStroke();
@@ -542,7 +587,8 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         status.setText("Saved paths and metrics restored. Rerun to obtain new playback and a new history entry.");
     }
     private void refreshControls() {
-        boolean busy = computing || generation != null || loading || batchRunning;
+        boolean busy = computing || routeComputing || generation != null || loading || batchRunning;
+        waypointPanel.setAvailability(busy, !closed && !batchRunning, !closed && routeComputing);
         compareButton.setEnabled(!closed && !busy && leftChoice.getSelectedItem() != rightChoice.getSelectedItem()); compareButton.setText(playback.historical() ? "Rerun" : "Compare");
         cancelButton.setEnabled(!closed && busy); batchButton.setEnabled(!closed && !busy);
         configuredBatchButton.setEnabled(!closed && !busy);
@@ -567,6 +613,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     }
     @Override public void close() {
         if (closed) { return; } closed = true; viewRevision++; historyRevision++;
+        routeComputing = false;
         if (generation != null) { generation.cancel(true); }
         if (batchPreparation != null) { batchPreparation.cancel(true); }
         playback.close(); execution.close(); history.close(); fileWriter.shutdown(); refreshControls();

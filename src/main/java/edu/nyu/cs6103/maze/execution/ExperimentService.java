@@ -2,6 +2,9 @@ package edu.nyu.cs6103.maze.execution;
 
 import edu.nyu.cs6103.maze.model.GridSnapshot;
 import edu.nyu.cs6103.maze.model.SampleMaps;
+import edu.nyu.cs6103.maze.planning.RoutePlanner;
+import edu.nyu.cs6103.maze.planning.RouteRequest;
+import edu.nyu.cs6103.maze.planning.RouteResult;
 import edu.nyu.cs6103.maze.search.Algorithm;
 import edu.nyu.cs6103.maze.search.SearchOptions;
 import edu.nyu.cs6103.maze.search.SearchOutcome;
@@ -21,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.BiFunction;
 import javax.swing.SwingUtilities;
 
 /** Owns search concurrency and session validity. No search executes on the caller/EDT. */
@@ -57,7 +61,9 @@ public final class ExperimentService implements AutoCloseable {
     private final ThreadPoolExecutor workers;
     private final Executor callbacks;
     private final SearchRunner runner;
+    private final BiFunction<RouteRequest, SearchOptions, RouteResult> routeRunner;
     private Session current;
+    private RouteSession route;
     private long nextSessionId;
     private boolean closed;
 
@@ -69,8 +75,19 @@ public final class ExperimentService implements AutoCloseable {
     }
 
     ExperimentService(Executor callbacks, SearchRunner runner) {
+        this(callbacks, runner, new RoutePlanner()::plan);
+    }
+
+    /** Alternate planner for integration testing; shares the same bounded search pool. */
+    public ExperimentService(Executor callbacks, BiFunction<RouteRequest, SearchOptions, RouteResult> routeRunner) {
+        this(callbacks, (algorithm, map, options) -> algorithm.search(map, options), routeRunner);
+    }
+
+    private ExperimentService(Executor callbacks, SearchRunner runner,
+                              BiFunction<RouteRequest, SearchOptions, RouteResult> routeRunner) {
         this.callbacks = Objects.requireNonNull(callbacks, "callbacks");
         this.runner = Objects.requireNonNull(runner, "runner");
+        this.routeRunner = Objects.requireNonNull(routeRunner, "routeRunner");
         AtomicInteger number = new AtomicInteger();
         workers = new ThreadPoolExecutor(MAX_SEARCH_WORKERS, MAX_SEARCH_WORKERS, 0, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(QUEUE_CAPACITY), task -> {
@@ -121,12 +138,13 @@ public final class ExperimentService implements AutoCloseable {
                                     Consumer<SessionUpdate> listener) {
         Objects.requireNonNull(listener, "listener");
         if (closed) { throw new IllegalStateException("Execution service is closed"); }
-        if (isBusy() && (mode == SessionUpdate.Mode.BATCH || current.mode == SessionUpdate.Mode.BATCH)) {
+        if (isBusy() && (mode == SessionUpdate.Mode.BATCH || current != null && current.mode == SessionUpdate.Mode.BATCH)) {
             throw new IllegalStateException("Another session is running. Cancel it before starting a batch or search.");
         }
         Session previous = current;
         Session session = new Session(++nextSessionId, mode, runs, listener);
         current = session; // Invalidate old callbacks before interrupting their work.
+        discardRoute();
         if (previous != null) { cancelTasks(previous); }
         // Two consumers drain a bounded plan instead of enqueuing hundreds of search jobs.
         for (int index = 0; index < Math.min(MAX_SEARCH_WORKERS, runs.size()); index++) {
@@ -201,7 +219,81 @@ public final class ExperimentService implements AutoCloseable {
         });
     }
 
-    public synchronized boolean isBusy() { return current != null && !current.snapshot().finished(); }
+    public synchronized boolean isBusy() {
+        return current != null && !current.snapshot().finished() || route != null && !route.update.finished();
+    }
+
+    private static final class RouteSession {
+        final AtomicBoolean cancelled = new AtomicBoolean();
+        final Consumer<RouteUpdate> listener;
+        RouteUpdate update;
+        FutureTask<Void> task;
+        RouteSession(long id, RouteRequest request, Consumer<RouteUpdate> listener) {
+            this.listener = listener;
+            update = new RouteUpdate(id, request, RouteUpdate.State.RUNNING, Optional.empty(), null);
+        }
+    }
+
+    /** Runs the entire fixed-order route on one of the existing two workers, without replay traces. */
+    public synchronized long startRoute(RouteRequest request, Consumer<RouteUpdate> listener) {
+        Objects.requireNonNull(request); Objects.requireNonNull(listener);
+        if (closed) { throw new IllegalStateException("Execution service is closed"); }
+        if (current != null && current.mode == SessionUpdate.Mode.BATCH && isBusy()) {
+            throw new IllegalStateException("Cancel the batch before planning a route.");
+        }
+        invalidate();
+        RouteSession session = new RouteSession(++nextSessionId, request, listener);
+        route = session;
+        session.task = new FutureTask<>(() -> {
+            try {
+                RouteResult result = Objects.requireNonNull(routeRunner.apply(request,
+                        new SearchOptions(false, session.cancelled::get)), "route result");
+                if (!result.request().equals(request)) { throw new IllegalStateException("Planner returned a different request"); }
+                finishRoute(session, result.outcome() == SearchOutcome.CANCELLED ? RouteUpdate.State.CANCELLED : RouteUpdate.State.FINISHED,
+                        result.outcome() == SearchOutcome.CANCELLED ? null : result, null);
+            } catch (RuntimeException failure) {
+                String message = failure.getMessage();
+                finishRoute(session, RouteUpdate.State.ERROR, null,
+                        message == null || message.isBlank() ? failure.getClass().getSimpleName() : message);
+            }
+            return null;
+        });
+        publishRoute(session);
+        if (route == session && !session.cancelled.get() && !closed) {
+            try { workers.execute(session.task); }
+            catch (RejectedExecutionException rejected) {
+                finishRoute(session, RouteUpdate.State.ERROR, null, "Search queue is unavailable; try again.");
+            }
+        }
+        return session.update.sessionId();
+    }
+
+    private synchronized void finishRoute(RouteSession session, RouteUpdate.State state, RouteResult result, String error) {
+        if (closed || route != session || session.cancelled.get() || session.update.finished()) { return; }
+        session.update = new RouteUpdate(session.update.sessionId(), session.update.request(), state, Optional.ofNullable(result), error);
+        publishRoute(session);
+    }
+
+    private void publishRoute(RouteSession session) {
+        RouteUpdate captured = session.update;
+        callbacks.execute(() -> {
+            synchronized (ExperimentService.this) {
+                if (!closed && route == session && session.update == captured) { session.listener.accept(captured); }
+            }
+        });
+    }
+
+    public synchronized Optional<RouteUpdate> currentRoute() {
+        return route == null ? Optional.empty() : Optional.of(route.update);
+    }
+
+    private void discardRoute() {
+        RouteSession previous = route; route = null;
+        if (previous != null) {
+            previous.cancelled.set(true);
+            if (previous.task != null) { previous.task.cancel(true); workers.remove(previous.task); }
+        }
+    }
 
     public synchronized Optional<SessionUpdate> current() {
         return current == null ? Optional.empty() : Optional.of(current.snapshot());
@@ -211,12 +303,20 @@ public final class ExperimentService implements AutoCloseable {
     public synchronized void invalidate() {
         Session previous = current;
         current = null;
+        discardRoute();
         nextSessionId++;
         if (previous != null) { cancelTasks(previous); }
     }
 
     /** Retains completed batch rows; every unfinished row becomes CANCELLED immediately. */
     public synchronized void cancel() {
+        if (route != null && route.update.state() != RouteUpdate.State.CANCELLED && !closed) {
+            RouteSession session = route;
+            session.cancelled.set(true); session.task.cancel(true); workers.remove(session.task);
+            session.update = new RouteUpdate(session.update.sessionId(), session.update.request(),
+                    RouteUpdate.State.CANCELLED, Optional.empty(), null);
+            publishRoute(session); return;
+        }
         if (current == null || !isBusy() || closed) { return; }
         cancelTasks(current);
         for (int index = 0; index < current.runs.size(); index++) {
@@ -241,6 +341,7 @@ public final class ExperimentService implements AutoCloseable {
     @Override public synchronized void close() {
         if (closed) { return; }
         closed = true;
+        discardRoute();
         if (current != null) { cancelTasks(current); }
         workers.shutdownNow();
     }

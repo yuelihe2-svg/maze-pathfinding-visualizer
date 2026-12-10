@@ -299,16 +299,27 @@ class VisualizerPanelTest {
     }
 
     @Test void cancelledGenerationCannotReplaceTheNextPreset() throws Exception {
-        var panel = open(directory.resolve("cancel-generation.db")); var done = new CountDownLatch(1);
-        edt(() -> {
-            panel.rows.setValue(51); panel.columns.setValue(51); click(panel.generateButton);
-            panel.generation.addPropertyChangeListener(event -> {
-                if (event.getPropertyName().equals("state") && event.getNewValue() == javax.swing.SwingWorker.StateValue.DONE) { done.countDown(); }
-            });
-            panel.presetChoice.setSelectedIndex(3); click(panel.presetButton); return null;
-        });
-        assertTrue(done.await(5, TimeUnit.SECONDS));
-        edt(() -> { assertEquals(SampleMaps.unreachable(), panel.model.snapshot()); assertTrue(panel.generateButton.isEnabled()); return null; });
+        var entered = new CountDownLatch(1); var release = new CountDownLatch(1); var finished = new CountDownLatch(1);
+        var panel = edt(() -> new VisualizerPanel(directory.resolve("cancel-generation.db"), BatchPlan::generate,
+                new edu.nyu.cs6103.maze.execution.ExperimentService(), settings -> {
+                    entered.countDown(); long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                    try {
+                        while (System.nanoTime() < deadline) {
+                            try {
+                                if (release.await(20, TimeUnit.MILLISECONDS)) { return new edu.nyu.cs6103.maze.model.MazeGenerator().generate(settings); }
+                            } catch (InterruptedException ignored) { /* Deliberately finish late despite cancellation. */ }
+                        }
+                        throw new IllegalStateException("Generation not released");
+                    } finally { finished.countDown(); }
+                }));
+        panels.add(panel); await(() -> panel.refreshButton.isEnabled());
+        try {
+            var worker = edt(() -> { panel.rows.setValue(51); panel.columns.setValue(51); click(panel.generateButton); return panel.generation; });
+            assertTrue(entered.await(5, TimeUnit.SECONDS));
+            edt(() -> { panel.presetChoice.setSelectedIndex(3); click(panel.presetButton); assertTrue(worker.isCancelled()); return null; });
+            release.countDown(); assertTrue(finished.await(5, TimeUnit.SECONDS));
+            edt(() -> { assertEquals(SampleMaps.unreachable(), panel.model.snapshot()); assertTrue(panel.generateButton.isEnabled()); return null; });
+        } finally { release.countDown(); }
     }
 
     @Test void closingWindowDrainsAnAcceptedSaveWithoutLateUiUpdates() throws Exception {
