@@ -190,6 +190,143 @@ class WaypointPanelTest {
         });
     }
 
+    @Test void optimizedOrderComparesCostsWithoutReplacingManualListAndSwitchesPaths() throws Exception {
+        var panel = open(); var view = panel.waypointPanel;
+        var original = List.of(new Cell(0, 3), new Cell(0, 1));
+        edt(() -> {
+            weighted(panel); original.forEach(view::addPoint); view.mode.setSelectedIndex(1); click(view.plan); return null;
+        });
+        await(() -> view.optimization != null);
+        edt(() -> {
+            assertEquals(original, view.waypoints()); assertEquals(List.of(1, 0), view.optimization.waypointOrder());
+            assertEquals(6, view.result.pathCost().orElseThrow());
+            assertTrue(view.message.getText().contains("Original cost 10 · optimized cost 6 · saved 4"));
+            assertEquals("Optimized: S → #2 → #1 → G", view.visitOrder.getText());
+            assertEquals("(0, 1)", view.segmentModel.getValueAt(0, 2));
+            click(view.finishButton);
+            render(panel, "optimized-route.png", 1220, 800);
+            view.segments.setRowSelectionInterval(1, 1); view.displayedRoute.setSelectedIndex(0);
+            assertEquals(10, view.result.pathCost().orElseThrow()); assertEquals(-1, view.segments.getSelectedRow());
+            assertEquals("Original: S → #1 → #2 → G", view.visitOrder.getText());
+            assertEquals("(0, 3)", view.segmentModel.getValueAt(0, 2));
+            assertTrue(view.message.getText().contains("Showing original"));
+            view.displayedRoute.setSelectedIndex(1); render(panel, "optimized-route-minimum.png", 1000, 680);
+            view.mode.setSelectedIndex(0); assertNull(view.result); assertNull(view.optimization);
+            assertFalse(view.displayedRoute.isEnabled()); click(view.plan); return null;
+        });
+        await(() -> view.result != null);
+        edt(() -> {
+            assertEquals(10, view.result.pathCost().orElseThrow()); assertNull(view.optimization);
+            assertEquals(original, view.waypoints()); return null;
+        });
+    }
+
+    @Test void optimizationHandlesAlreadyOptimalNoPathAndEditInvalidation() throws Exception {
+        var panel = open(); var view = panel.waypointPanel;
+        edt(() -> { weighted(panel); view.mode.setSelectedIndex(1); click(view.plan); return null; });
+        await(() -> view.optimization != null);
+        edt(() -> {
+            assertTrue(view.message.getText().contains("already optimal"));
+            view.addPoint(new Cell(0, 1)); assertNull(view.optimization); assertFalse(view.displayedRoute.isEnabled());
+            panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.WALL);
+            for (int r = 0; r < 3; r++) panel.paintCell(new Cell(r, 3));
+            click(view.plan); return null;
+        });
+        await(() -> view.optimization != null);
+        edt(() -> {
+            assertTrue(view.message.getText().contains("unreachable")); assertTrue(view.optimization.savings().isEmpty());
+            assertFalse(view.displayedRoute.isEnabled()); assertTrue(view.result.pathCost().isEmpty()); return null;
+        });
+    }
+
+    @Test void routePlaybackControlsMatchComparisonAndRenderRecordedSearch() throws Exception {
+        var panel = open(); var view = panel.waypointPanel;
+        edt(() -> { weighted(panel); view.addPoint(new Cell(0, 3)); view.addPoint(new Cell(0, 1)); click(view.plan); return null; });
+        await(() -> view.result != null);
+        edt(() -> {
+            assertEquals(0, view.playback.position()); assertTrue(view.playButton.isEnabled());
+            assertEquals(panel.playButton.getText(), view.playButton.getText());
+            assertEquals(panel.stepButton.getText(), view.stepButton.getText());
+            view.speed.setValue(100); assertEquals(10, view.playback.delayMillis());
+            click(view.playButton); assertEquals("Pause", view.playButton.getText());
+            view.playback.tick(); assertEquals(1, view.timeline.getValue());
+            click(view.playButton); assertFalse(view.playback.playing());
+            click(view.stepButton); assertEquals(2, view.playback.position());
+            int boundary = view.result.segments().getFirst().steps().size();
+            view.timeline.setValue(boundary + 1); assertEquals(1, view.playback.leg());
+            assertTrue(view.timelineLabel.getText().contains("Leg 2/3"));
+            assertEquals(1, view.playback.view().processed()); assertFalse(view.playback.playing());
+            render(panel, "route-search-replay.png", 1240, 850);
+            render(panel, "route-search-replay-minimum.png", 1000, 680);
+            var displayedResult = view.result; int replayPosition = view.playback.position();
+            click(view.playButton);
+            panel.showAllCosts.doClick(0);
+            assertTrue(panel.leftGrid.isShowingAllCosts()); assertTrue(panel.rightGrid.isShowingAllCosts());
+            assertTrue(view.grid.isShowingAllCosts()); assertTrue(view.playback.playing());
+            assertSame(displayedResult, view.result); assertEquals(replayPosition, view.playback.position());
+            render(panel, "route-all-costs.png", 1240, 850);
+            render(panel, "route-all-costs-minimum.png", 1000, 680);
+            panel.showAllCosts.doClick(0); assertFalse(view.grid.isShowingAllCosts());
+            assertSame(displayedResult, view.result); click(view.playButton);
+            for (var control : List.of(view.playButton, view.stepButton, view.resetButton, view.finishButton, view.speedLabel, view.timelineLabel, panel.showAllCosts)) {
+                var bounds = SwingUtilities.convertRectangle(control.getParent(), control.getBounds(), panel);
+                assertTrue(bounds.x >= 0 && bounds.x + bounds.width <= panel.getWidth(), control.toString());
+                assertTrue(bounds.y >= 0 && bounds.y + bounds.height <= panel.getHeight());
+            }
+            click(view.finishButton); assertTrue(view.playback.finished()); assertFalse(view.playButton.isEnabled());
+            click(view.all);
+            assertTrue(view.timelineLabel.getText().startsWith("Result view"));
+            click(view.resetButton); assertEquals(0, view.playback.position()); assertTrue(view.playButton.isEnabled());
+            click(view.playButton); panel.tabs.setSelectedIndex(0); assertFalse(view.playback.playing());
+            panel.tabs.setSelectedComponent(view); click(view.playButton); view.addPoint(new Cell(2, 0));
+            assertFalse(view.playback.loaded()); assertFalse(view.playback.playing()); assertFalse(view.timeline.isEnabled());
+            return null;
+        });
+    }
+
+    @Test void switchingOriginalOptimizedAndManualModesCannotKeepOldPlayback() throws Exception {
+        var panel = open(); var view = panel.waypointPanel;
+        edt(() -> {
+            weighted(panel); view.addPoint(new Cell(0, 3)); view.addPoint(new Cell(0, 1));
+            view.mode.setSelectedIndex(1); click(view.plan); return null;
+        });
+        await(() -> view.optimization != null);
+        edt(() -> {
+            click(view.playButton); view.playback.tick(); view.displayedRoute.setSelectedIndex(0);
+            assertFalse(view.playback.playing()); assertEquals(0, view.playback.position());
+            assertSame(view.optimization.original().orElseThrow().segments().getFirst(), view.playback.view().result());
+            click(view.stepButton); assertEquals(1, view.playback.position());
+            view.displayedRoute.setSelectedIndex(1); assertEquals(0, view.playback.position());
+            assertSame(view.optimization.optimized().orElseThrow().segments().getFirst(), view.playback.view().result());
+            click(view.playButton); view.mode.setSelectedIndex(0);
+            assertFalse(view.playback.loaded()); assertFalse(view.playback.playing()); assertNull(view.result);
+            click(view.plan); return null;
+        });
+        await(() -> view.result != null);
+        edt(() -> {
+            click(view.playButton); panel.close(); assertFalse(view.playback.playing()); assertFalse(view.playback.loaded());
+            assertFalse(view.playButton.isEnabled()); return null;
+        });
+    }
+
+    @Test void unreachableRouteCanReplayFailureButNeverUnattemptedLegs() throws Exception {
+        var panel = open(); var view = panel.waypointPanel;
+        edt(() -> {
+            weighted(panel); panel.brushChoice.setSelectedItem(VisualizerPanel.Brush.WALL);
+            for (int r = 0; r < 3; r++) panel.paintCell(new Cell(r, 3));
+            view.addPoint(new Cell(0, 1)); view.addPoint(new Cell(0, 4)); click(view.plan); return null;
+        });
+        await(() -> view.result != null);
+        edt(() -> {
+            click(view.playButton); view.playback.finish();
+            assertEquals(1, view.playback.leg()); assertTrue(view.timelineLabel.getText().contains("NO_PATH"));
+            assertFalse(view.playButton.isEnabled()); assertTrue(view.result.pathCost().isEmpty());
+            assertEquals("NOT RUN", view.segmentModel.getValueAt(2, 3));
+            view.timeline.setValue(1); assertEquals(0, view.playback.leg()); assertTrue(view.playButton.isEnabled());
+            return null;
+        });
+    }
+
     private VisualizerPanel open() throws Exception {
         var panel = edt(() -> new VisualizerPanel(directory.resolve("history.db"))); panels.add(panel);
         await(() -> panel.refreshButton.isEnabled()); return panel;

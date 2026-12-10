@@ -3,6 +3,7 @@ package edu.nyu.cs6103.maze.execution;
 import edu.nyu.cs6103.maze.model.Cell;
 import edu.nyu.cs6103.maze.model.SampleMaps;
 import edu.nyu.cs6103.maze.planning.RoutePlanner;
+import edu.nyu.cs6103.maze.planning.RouteOptimizer;
 import edu.nyu.cs6103.maze.planning.RouteRequest;
 import edu.nyu.cs6103.maze.search.Algorithm;
 import edu.nyu.cs6103.maze.search.SearchOptions;
@@ -110,6 +111,68 @@ class RouteExecutionTest {
             assertThrows(IllegalStateException.class, () -> service.startRoute(request(), update -> { }));
             assertEquals(id, service.current().orElseThrow().sessionId());
         } finally { release.countDown(); }
+    }
+
+    @Test void optimizedRouteUsesSharedWorkerAndCarriesBothMetricsOnlyResults() throws Exception {
+        var updates = new LinkedBlockingQueue<RouteUpdate>(); var background = new AtomicBoolean();
+        try (var service = new ExperimentService(Runnable::run, new RoutePlanner()::plan, (request, options) -> {
+            background.set(Thread.currentThread().getName().startsWith("maze-search-"));
+            return new RouteOptimizer().optimize(request, options);
+        })) {
+            var request = new RouteRequest(SampleMaps.weightedDetour(), List.of(new Cell(0, 3), new Cell(0, 1)), Algorithm.ASTAR);
+            service.startRoute(request, true, updates::add);
+            var done = terminal(updates); assertTrue(background.get());
+            assertEquals(4, done.optimization().orElseThrow().savings().orElseThrow());
+            assertEquals(6, done.result().orElseThrow().pathCost().orElseThrow());
+            assertTrue(done.result().orElseThrow().segments().stream().allMatch(s -> s.steps().isEmpty()));
+            assertTrue(done.optimization().orElseThrow().original().orElseThrow().segments().stream().allMatch(s -> s.steps().isEmpty()));
+        }
+    }
+
+    @Test void queuedOptimizedCompletionIsSuppressedByCancelInvalidateAndClose() throws Exception {
+        for (int action = 0; action < 3; action++) {
+            var callbacks = new LinkedBlockingQueue<Runnable>(); var received = new java.util.ArrayList<RouteUpdate>();
+            try (var service = new ExperimentService(callbacks::add)) {
+                service.startRoute(request(), true, received::add);
+                await(() -> service.currentRoute().orElseThrow().finished());
+                if (action == 0) service.cancel(); else if (action == 1) service.invalidate(); else service.close();
+                Runnable callback; while ((callback = callbacks.poll()) != null) callback.run();
+                if (action == 0) {
+                    assertEquals(1, received.size()); assertEquals(RouteUpdate.State.CANCELLED, received.getFirst().state());
+                    assertTrue(received.getFirst().optimization().isEmpty());
+                } else assertTrue(received.isEmpty());
+            }
+        }
+    }
+
+    @Test void lateOptimizerFailureAfterCancelCannotReplaceNewManualRoute() throws Exception {
+        var entered = new CountDownLatch(1); var release = new CountDownLatch(1); var returned = new CountDownLatch(1);
+        var updates = new LinkedBlockingQueue<RouteUpdate>();
+        try (var service = new ExperimentService(Runnable::run, new RoutePlanner()::plan, (request, options) -> {
+            entered.countDown(); ignoreInterruptsUntil(release); returned.countDown(); throw new IllegalStateException("late failure");
+        })) {
+            service.startRoute(request(), true, updates::add); assertTrue(entered.await(5, TimeUnit.SECONDS));
+            service.cancel(); assertEquals(RouteUpdate.State.CANCELLED, terminal(updates).state());
+            long next = service.startRoute(request(), false, updates::add);
+            release.countDown(); assertTrue(returned.await(5, TimeUnit.SECONDS));
+            var done = terminal(updates); assertEquals(next, done.sessionId()); assertEquals(RouteUpdate.State.FINISHED, done.state());
+            assertTrue(done.optimization().isEmpty());
+        } finally { release.countDown(); }
+    }
+
+    @Test void guiCanRequestFullTracesForManualAndBothOptimizedRoutes() throws Exception {
+        var updates = new LinkedBlockingQueue<RouteUpdate>();
+        try (var service = new ExperimentService(Runnable::run)) {
+            for (boolean optimize : new boolean[]{false, true}) {
+                var request = new RouteRequest(SampleMaps.weightedDetour(), List.of(new Cell(0, 3), new Cell(0, 1)), Algorithm.DIJKSTRA);
+                service.startRoute(request, optimize, true, updates::add);
+                var done = terminal(updates);
+                assertEquals(RouteUpdate.State.FINISHED, done.state());
+                assertTrue(done.result().orElseThrow().segments().stream().allMatch(s -> s.exploredCells() == s.steps().size()));
+                if (optimize) assertTrue(done.optimization().orElseThrow().original().orElseThrow().segments().stream()
+                        .allMatch(s -> s.exploredCells() == s.steps().size()));
+            }
+        }
     }
 
     private static RouteUpdate terminal(BlockingQueue<RouteUpdate> updates) throws Exception {

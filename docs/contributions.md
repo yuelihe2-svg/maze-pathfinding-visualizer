@@ -28,5 +28,10 @@ Yueli's E1/E2 extension adds the fixed-order waypoint planning API (`planning`),
 [ordered-waypoint handoff](ordered-waypoints.md) with an executable example.
 This records implementation scope, not a teammate review. The follow-up in the
 same workstream adds `WaypointPanel`, route overlays, shared-pool route execution
-and 15 integration tests at Yueli's request. Route history, route animation and
-automatic target ordering remain future work; native review is still pending.
+and 15 integration tests at Yueli's request. The next increment adds exact
+automatic target ordering, original/optimized route comparison and 13 additional
+algorithm/execution/UI tests. Scoped native interaction checks are recorded in
+the handoff. The follow-up adds recorded segment-search playback with Comparison's
+controls, shared trace cursor/colors, lifecycle handling and 11 additional tests.
+Route history remains future work; no teammate review
+or personal acceptance is implied by these implementation records.

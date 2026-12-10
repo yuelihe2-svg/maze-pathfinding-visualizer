@@ -45,7 +45,9 @@ public class PackageRelease {
         int tests = collectTestReports(ROOT.resolve("target/surefire-reports"), evidence.resolve("surefire"));
         Path previews = ROOT.resolve("target/test-artifacts");
         for (String preview : List.of("comparison.png", "history.png", "batch.png", "maximum-grid.png", "configured-batch.png", "batch-summary.png",
-                "ordered-route.png", "ordered-route-unreachable.png", "ordered-route-maximum.png")) {
+                "ordered-route.png", "ordered-route-unreachable.png", "ordered-route-maximum.png",
+                "optimized-route.png", "optimized-route-minimum.png", "route-search-replay.png", "route-search-replay-minimum.png",
+                "route-all-costs.png", "route-all-costs-minimum.png")) {
             require(Files.isRegularFile(previews.resolve(preview)), "Missing rendered UI evidence: " + preview);
         }
         copyTree(previews, evidence.resolve("ui-rendered"));
@@ -55,6 +57,8 @@ public class PackageRelease {
                 ROOT, evidence.resolve("e1-e2.log"));
         run("Ordered waypoint planning", List.of(JAVA, "-Djava.awt.headless=true", "-cp", jar.toString(), "examples/OrderedWaypoints.java"),
                 ROOT, evidence.resolve("ordered-waypoints.log"));
+        run("Optimal waypoint ordering", List.of(JAVA, "-Djava.awt.headless=true", "-cp", jar.toString(), "examples/OptimizedWaypoints.java"),
+                ROOT, evidence.resolve("optimized-waypoints.log"));
         run("Persistence across JVM restarts", List.of(JAVA, "-Djava.awt.headless=true", "-cp", jar.toString(),
                 "examples/PersistenceRestartCheck.java", jar.toString()), ROOT, evidence.resolve("restart.log"));
         run("Configured batch and CSV export", List.of(JAVA, "-Djava.awt.headless=true", "-cp", jar.toString(),

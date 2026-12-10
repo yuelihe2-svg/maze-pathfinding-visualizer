@@ -61,6 +61,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     final JButton randomSeedButton = new JButton("Random seed");
     final JSpinner passages = new JSpinner(new SpinnerNumberModel(0.15, 0.0, 1.0, 0.05));
     final JCheckBox weighted = new JCheckBox("Weighted terrain", true);
+    final JCheckBox showAllCosts = new JCheckBox("Show all costs");
     final JButton generateButton = new JButton("Generate"), clearButton = new JButton("Empty grid"), presetButton = new JButton("Load preset");
     final JButton compareButton = new JButton("Compare"), cancelButton = new JButton("Cancel work");
     final JButton undoButton = new JButton("Undo"), redoButton = new JButton("Redo");
@@ -153,7 +154,12 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         header.add(row(title));
         header.add(row(new JLabel("Rows"), rows, new JLabel("Columns"), columns, new JLabel("Seed"), seed, randomSeedButton,
                 new JLabel("Extra passages"), passages, weighted));
-        header.add(row(generateButton, clearButton, new JLabel("Preset"), presetChoice, presetButton));
+        header.add(row(generateButton, clearButton, new JLabel("Preset"), presetChoice, presetButton,
+                showAllCosts, new JLabel("Numbers = entry cost; 1 hidden by default.")));
+        showAllCosts.setToolTipText("Display entry costs in both Comparison and Route planning. Tiny cells: hover for costs.");
+        showAllCosts.addActionListener(event -> {
+            for (var grid : List.of(leftGrid, rightGrid, waypointPanel.grid)) grid.setShowAllCosts(showAllCosts.isSelected());
+        });
         var mapControls = row(new JLabel("Brush"), brushChoice, undoButton, redoButton, new JLabel("S = start   G = goal"));
         var comparisonControls = row(new JLabel("Left"), leftChoice, new JLabel("Right"), rightChoice, compareButton, cancelButton,
                 new JLabel("Name"), comparisonName, saveButton);
@@ -170,8 +176,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         playbackFooter.add(row(playButton, stepButton, resetButton, finishButton, new JLabel("Speed"), speed, speedLabel), BorderLayout.NORTH);
         timeline.setPreferredSize(new java.awt.Dimension(360, 28));
         playbackFooter.add(row(new JLabel("Replay"), timeline, timelineLabel), BorderLayout.CENTER);
-        playbackFooter.add(row(swatch("Frontier", new Color(250, 222, 141)), swatch("Explored", new Color(216, 234, 250)),
-                swatch("Final path", new Color(48, 116, 191)), new JLabel("Outlined cell = current step. Hover for cell and route costs.")), BorderLayout.SOUTH);
+        playbackFooter.add(GridPanel.replayLegend(false), BorderLayout.SOUTH);
         comparisonPanel.add(playbackFooter, BorderLayout.SOUTH); tabs.addTab("Comparison", comparisonPanel);
 
         var historyPanel = new JPanel(new BorderLayout(0, 8)); historyPanel.setBorder(BorderFactory.createEmptyBorder(10, 8, 8, 8));
@@ -211,6 +216,8 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         tabs.addTab("Route planning", waypointPanel);
         tabs.addChangeListener(event -> {
             boolean routeTab = tabs.getSelectedComponent() == waypointPanel;
+            if (!routeTab) waypointPanel.playback.pause();
+            if (tabs.getSelectedIndex() != 0) playback.pause();
             mapControls.setVisible(!routeTab); comparisonControls.setVisible(!routeTab); header.revalidate();
         });
         status.setBorder(BorderFactory.createEmptyBorder(3, 0, 0, 0)); add(status, BorderLayout.SOUTH);
@@ -279,10 +286,6 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     }
     private static JScrollPane tableScroll(JTable table) {
         var scroll = new JScrollPane(table); scroll.setColumnHeaderView(table.getTableHeader()); return scroll;
-    }
-    private static JLabel swatch(String text, Color color) {
-        var label = new JLabel(" " + text + " "); label.setOpaque(true); label.setBackground(color);
-        if (color.getBlue() > 150 && color.getRed() < 100) { label.setForeground(Color.WHITE); } return label;
     }
     private void selectionChanged() {
         if (!adjustingChoices) {
@@ -430,7 +433,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         finishEditStroke(); invalidateView("Planning ordered route...");
         routeComputing = true; tabs.setSelectedComponent(waypointPanel);
         try {
-            execution.startRoute(request, update -> {
+            execution.startRoute(request, waypointPanel.optimizeOrder(), true, update -> {
                 if (closed) { return; }
                 routeComputing = !update.finished(); waypointPanel.accept(update);
                 status.setText(waypointPanel.message.getText()); refreshControls();
@@ -616,6 +619,6 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
         routeComputing = false;
         if (generation != null) { generation.cancel(true); }
         if (batchPreparation != null) { batchPreparation.cancel(true); }
-        playback.close(); execution.close(); history.close(); fileWriter.shutdown(); refreshControls();
+        playback.close(); waypointPanel.playback.close(); execution.close(); history.close(); fileWriter.shutdown(); refreshControls();
     }
 }

@@ -11,7 +11,7 @@ Dijkstra, and A* on editable weighted mazes.
 - [E4/E5 integration guide](docs/e4-e5-handoff.md): bounded workers, cancellation, preset batches, and transactional SQLite history.
 - [E3 interface and acceptance](docs/e3-handoff.md): complete desktop workflow, playback, history, and UI test evidence.
 - [Configurable experiments](docs/batch-experiments.md): random seeds, size/terrain sweeps, grouped statistics and CSV export.
-- [Ordered waypoint planning](docs/ordered-waypoints.md): route editor, bounded background planning, segment inspection and API example. Route persistence and automatic ordering remain future stages.
+- [Waypoint planning](docs/ordered-waypoints.md): manual and exact optimal visit order, cost comparison, recorded search playback, bounded background planning, segment inspection and API examples. Route persistence remains a future stage.
 - [Validation evidence](docs/e1-e2-validation.md): fixtures F1-F6, independent correctness checks, and measured optimization results.
 - [Backlog](docs/backlog.md): workstreams and integration order.
 - [Candidate packaging and release checklist](docs/release-checklist.md): one-command distribution, evidence, and remaining D1-D7 gates.
@@ -98,16 +98,29 @@ See the release checklist for the remaining GUI and team acceptance gates.
 7. Open **Route planning**. Click open cells to add up to eight numbered waypoints,
    or enter zero-based row/column coordinates. Reorder with **Move up/down**;
    **Move selected** changes a point's coordinates. Choose A* or Dijkstra and
-   **Plan route**. Inspect total moves/cost and select a segment row to isolate
-   its path. **Cancel route** stops planning. Route results are session-only;
+   **Manual order** or **Optimize order**, then **Plan route**. Optimization finds
+   the exact minimum-cost order with fixed S/G and retains the original list.
+   Compare original/optimized costs and switch **Show** to inspect either route.
+   Use **Play/Pause**, **Step**, **Reset replay**, **Show result**, speed and the
+   **Replay** slider just as in Comparison. Replay shows recorded searches one
+   leg at a time, with the same frontier/explored/path colors. Select a segment
+   row to pause and isolate its final path; **Show all segments** displays the
+   whole route. Switching original/optimized routes resets playback.
+   **Cancel route** stops planning. Route results are session-only;
    visit **Comparison** to edit walls, terrain or endpoints. Replacing a map,
    including map undo/redo, clears waypoints; painting a wall removes points there.
 
 Both grids share one editor model and consume immutable snapshots. Generation,
 search and storage run off the EDT. Moves are NESW and charge the entered cell, excluding start.
+Terrain uses a neutral background: only costs 3/5 are labeled by default; unmarked
+ordinary cells cost 1. **Show all costs** also labels 1, across Comparison and Route
+planning. Costs are centered in cells; S/G and waypoint markers take priority,
+with their costs available on hover. Tiny cells also use hover details. Search-state colors are
+yellow frontier, light-blue explored and blue final path; completed route legs
+use thin gray lines during replay. Toggling labels does not change results or playback.
 BFS minimizes moves; Dijkstra/A* minimize cost; DFS promises a valid route.
 All algorithms support deterministic replay steps, metrics-only execution, and
-cancellation. The suite has **289 tests**, including independent path and optimum
+cancellation. The suite has **313 tests**, including independent path and optimum
 checks; see the linked validation evidence for limits.
 
 | Owner | GitHub | Completed / remaining work |
