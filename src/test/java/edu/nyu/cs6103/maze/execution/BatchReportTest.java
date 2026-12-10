@@ -32,7 +32,7 @@ class BatchReportTest {
         return new SessionUpdate(17, SessionUpdate.Mode.BATCH, Instant.parse("2026-12-10T00:00:00Z"), List.of(
                 run(10, success(2, 6, 3, 10_000_000)), run(11, success(4, 10, 5, 20_000_000)),
                 run(12, absent(SearchOutcome.NO_PATH, 7, 30_000_000)), run(13, absent(SearchOutcome.CANCELLED, 99, 999_000_000)),
-                run(14, SearchResult.error(Algorithm.BFS, "CSV, \"quoted\"\n第二行")), run(15, null)), true);
+                run(14, SearchResult.error(Algorithm.BFS, "CSV, \"quoted\"\nsecond line: café")), run(15, null)), true);
     }
 
     @Test void statisticsUseExplicitDenominatorsAndDoNotAverageMissingMetricsAsZero() {
@@ -64,7 +64,7 @@ class BatchReportTest {
         String csv = Files.readString(output);
         assertTrue(csv.startsWith("\"session_id\",\"started_at\"")); assertTrue(csv.contains("\"-9223372036854775808\""));
         assertTrue(csv.contains("\"generator_version\"")); assertTrue(csv.contains("\"algorithm_version\""));
-        assertTrue(csv.contains("\"CSV, \"\"quoted\"\"\n第二行\""));
+        assertTrue(csv.contains("\"CSV, \"\"quoted\"\"\nsecond line: café\""));
         assertTrue(csv.contains("\"CANCELLED\",,,\"99\"")); assertTrue(csv.contains("\"PENDING\",,,,,"));
         BatchReport.writeCsv(directory.resolve("summary.csv"), update, true);
         String summary = Files.readString(directory.resolve("summary.csv"));
