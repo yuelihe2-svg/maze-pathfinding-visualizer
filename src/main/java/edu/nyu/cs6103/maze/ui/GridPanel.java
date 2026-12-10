@@ -115,10 +115,32 @@ public final class GridPanel extends JPanel {
     }
 
     public void showReplay(ComparisonPlayback.View view) {
+        routePaths = List.of(); selectedSegment = -1;
         explored.clear(); explored.addAll(view.visited());
         path.clear(); path.addAll(view.path());
         frontier = view.frontier(); distances = view.distances(); current = view.current();
         repaint();
+    }
+
+    public void showRouteReplay(ComparisonPlayback.View view, List<List<Cell>> completedSegments) {
+        showReplay(view);
+        routePaths = completedSegments.stream().map(List::copyOf).toList();
+        repaint();
+    }
+
+    static JPanel replayLegend(boolean route) {
+        var legend = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 3));
+        legend.setAlignmentX(LEFT_ALIGNMENT);
+        String[] labels = {"Frontier", "Explored", "Final path"};
+        Color[] colors = {FRONTIER, EXPLORED, PATH};
+        for (int i = 0; i < labels.length; i++) {
+            var label = new javax.swing.JLabel(labels[i]); label.setOpaque(true); label.setBackground(colors[i]);
+            label.setForeground(i == 2 ? Color.WHITE : Color.BLACK);
+            label.setBorder(javax.swing.BorderFactory.createEmptyBorder(2, 4, 2, 4)); legend.add(label);
+        }
+        legend.add(new javax.swing.JLabel(route ? "Outline = current cell. Lines = completed legs. Hover for costs."
+                : "Outlined cell = current step. Hover for cell and route costs."));
+        return legend;
     }
 
     private int cellSize() {

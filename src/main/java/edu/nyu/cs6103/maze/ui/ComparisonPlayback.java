@@ -15,7 +15,8 @@ public final class ComparisonPlayback implements AutoCloseable {
     public record View(SearchResult result, int processed, Set<Cell> visited, Set<Cell> frontier,
                        Set<Cell> path, Map<Cell, DistanceUpdate> distances, Cell current, boolean finished) { }
 
-    private static final class Cursor {
+    /** Shared trace cursor: route playback uses exactly the same search-state semantics. */
+    static final class Cursor {
         final SearchResult result;
         final Set<Cell> visited = new HashSet<>(), frontier = new HashSet<>();
         final Map<Cell, DistanceUpdate> distances = new HashMap<>();

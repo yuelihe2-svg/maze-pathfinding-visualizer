@@ -67,12 +67,16 @@ extension is now implemented for generated map sets; the proposal PDF remains
 the original scope document. Importing arbitrary external map collections is not
 part of this extension.
 
-## Ordered-waypoint extension, stages one and two
+## Waypoint extension, stages one through three
 
 The E1/E2 planning API now solves a fixed sequence of up to eight waypoints using
 Dijkstra or A*, retaining per-segment traces and cancellation/failure diagnostics.
 See [handoff and executable example](ordered-waypoints.md). Stage two now adds the
 Route planning tab, ordered waypoint editing, segment inspection and execution
-on the existing bounded worker pool. Route persistence, route animation and
-automatic visit-order optimization remain later stages. Native interaction review
-of this extension is still pending.
+on the existing bounded worker pool. Stage three adds exact optimal visit order
+through directed shortest-path costs and subset dynamic programming, preserving
+manual order and comparing both routes/costs in the same tab. Sequential search
+replay now shares Comparison's controls, trace cursor and color meanings; both
+original and optimized routes support seeking and step-by-step exploration.
+Route persistence remains a later stage. Scoped native interaction evidence is
+recorded in the handoff; full-project acceptance and team review remain separate.

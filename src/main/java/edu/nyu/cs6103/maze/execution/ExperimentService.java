@@ -3,6 +3,8 @@ package edu.nyu.cs6103.maze.execution;
 import edu.nyu.cs6103.maze.model.GridSnapshot;
 import edu.nyu.cs6103.maze.model.SampleMaps;
 import edu.nyu.cs6103.maze.planning.RoutePlanner;
+import edu.nyu.cs6103.maze.planning.RouteOptimizer;
+import edu.nyu.cs6103.maze.planning.RouteOptimization;
 import edu.nyu.cs6103.maze.planning.RouteRequest;
 import edu.nyu.cs6103.maze.planning.RouteResult;
 import edu.nyu.cs6103.maze.search.Algorithm;
@@ -62,6 +64,7 @@ public final class ExperimentService implements AutoCloseable {
     private final Executor callbacks;
     private final SearchRunner runner;
     private final BiFunction<RouteRequest, SearchOptions, RouteResult> routeRunner;
+    private final BiFunction<RouteRequest, SearchOptions, RouteOptimization> optimizer;
     private Session current;
     private RouteSession route;
     private long nextSessionId;
@@ -85,9 +88,21 @@ public final class ExperimentService implements AutoCloseable {
 
     private ExperimentService(Executor callbacks, SearchRunner runner,
                               BiFunction<RouteRequest, SearchOptions, RouteResult> routeRunner) {
+        this(callbacks, runner, routeRunner, new RouteOptimizer()::optimize);
+    }
+
+    public ExperimentService(Executor callbacks, BiFunction<RouteRequest, SearchOptions, RouteResult> routeRunner,
+                             BiFunction<RouteRequest, SearchOptions, RouteOptimization> optimizer) {
+        this(callbacks, (algorithm, map, options) -> algorithm.search(map, options), routeRunner, optimizer);
+    }
+
+    private ExperimentService(Executor callbacks, SearchRunner runner,
+                              BiFunction<RouteRequest, SearchOptions, RouteResult> routeRunner,
+                              BiFunction<RouteRequest, SearchOptions, RouteOptimization> optimizer) {
         this.callbacks = Objects.requireNonNull(callbacks, "callbacks");
         this.runner = Objects.requireNonNull(runner, "runner");
         this.routeRunner = Objects.requireNonNull(routeRunner, "routeRunner");
+        this.optimizer = Objects.requireNonNull(optimizer, "optimizer");
         AtomicInteger number = new AtomicInteger();
         workers = new ThreadPoolExecutor(MAX_SEARCH_WORKERS, MAX_SEARCH_WORKERS, 0, TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(QUEUE_CAPACITY), task -> {
@@ -236,6 +251,16 @@ public final class ExperimentService implements AutoCloseable {
 
     /** Runs the entire fixed-order route on one of the existing two workers, without replay traces. */
     public synchronized long startRoute(RouteRequest request, Consumer<RouteUpdate> listener) {
+        return startRoute(request, false, listener);
+    }
+
+    /** Both modes share cancellation, stale-result guards and the bounded worker pool. */
+    public synchronized long startRoute(RouteRequest request, boolean optimize, Consumer<RouteUpdate> listener) {
+        return startRoute(request, optimize, false, listener);
+    }
+
+    /** GUI routes capture segment traces; pairwise optimization searches remain metrics-only. */
+    public synchronized long startRoute(RouteRequest request, boolean optimize, boolean captureTrace, Consumer<RouteUpdate> listener) {
         Objects.requireNonNull(request); Objects.requireNonNull(listener);
         if (closed) { throw new IllegalStateException("Execution service is closed"); }
         if (current != null && current.mode == SessionUpdate.Mode.BATCH && isBusy()) {
@@ -246,8 +271,20 @@ public final class ExperimentService implements AutoCloseable {
         route = session;
         session.task = new FutureTask<>(() -> {
             try {
+                if (optimize) {
+                    var comparison = Objects.requireNonNull(optimizer.apply(request,
+                            new SearchOptions(captureTrace, session.cancelled::get)), "optimization");
+                    if (!comparison.request().equals(request)) { throw new IllegalStateException("Optimizer returned a different request"); }
+                    if (comparison.outcome() == SearchOutcome.CANCELLED) {
+                        finishRoute(session, RouteUpdate.State.CANCELLED, null, null);
+                    } else {
+                        finishRoute(session, RouteUpdate.State.FINISHED,
+                                comparison.optimized().or(() -> comparison.original()).orElseThrow(), null, comparison);
+                    }
+                    return null;
+                }
                 RouteResult result = Objects.requireNonNull(routeRunner.apply(request,
-                        new SearchOptions(false, session.cancelled::get)), "route result");
+                        new SearchOptions(captureTrace, session.cancelled::get)), "route result");
                 if (!result.request().equals(request)) { throw new IllegalStateException("Planner returned a different request"); }
                 finishRoute(session, result.outcome() == SearchOutcome.CANCELLED ? RouteUpdate.State.CANCELLED : RouteUpdate.State.FINISHED,
                         result.outcome() == SearchOutcome.CANCELLED ? null : result, null);
@@ -269,8 +306,14 @@ public final class ExperimentService implements AutoCloseable {
     }
 
     private synchronized void finishRoute(RouteSession session, RouteUpdate.State state, RouteResult result, String error) {
+        finishRoute(session, state, result, error, null);
+    }
+
+    private synchronized void finishRoute(RouteSession session, RouteUpdate.State state, RouteResult result,
+                                          String error, RouteOptimization optimization) {
         if (closed || route != session || session.cancelled.get() || session.update.finished()) { return; }
-        session.update = new RouteUpdate(session.update.sessionId(), session.update.request(), state, Optional.ofNullable(result), error);
+        session.update = new RouteUpdate(session.update.sessionId(), session.update.request(), state,
+                Optional.ofNullable(result), error, Optional.ofNullable(optimization));
         publishRoute(session);
     }
 
