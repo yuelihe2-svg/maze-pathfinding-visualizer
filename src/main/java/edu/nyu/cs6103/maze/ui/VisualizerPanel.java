@@ -108,6 +108,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
     SessionUpdate latestBatch;
     private final ExecutorService fileWriter = Executors.newSingleThreadExecutor(task -> new Thread(task, "maze-export"));
     private final BiFunction<BatchPlan, BooleanSupplier, List<SampleMaps.Sample>> batchGenerator;
+    private final java.util.function.Function<GenerationSettings, GridSnapshot> mazeGenerator;
     private long viewRevision, historyRevision;
     private int historyOffset;
     private boolean closed, computing, loading, saving, batchRunning, historyLoading, historyReady, hasNext, adjustingChoices, savedCurrent, exporting;
@@ -124,8 +125,14 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
 
     VisualizerPanel(Path database, BiFunction<BatchPlan, BooleanSupplier, List<SampleMaps.Sample>> batchGenerator,
                     ExperimentService execution) {
+        this(database, batchGenerator, execution, settings -> new MazeGenerator().generate(settings));
+    }
+
+    VisualizerPanel(Path database, BiFunction<BatchPlan, BooleanSupplier, List<SampleMaps.Sample>> batchGenerator,
+                    ExperimentService execution, java.util.function.Function<GenerationSettings, GridSnapshot> mazeGenerator) {
         super(new BorderLayout(0, 10));
         this.execution = java.util.Objects.requireNonNull(execution);
+        this.mazeGenerator = java.util.Objects.requireNonNull(mazeGenerator);
         this.batchGenerator = java.util.Objects.requireNonNull(batchGenerator, "batchGenerator");
         waypointPanel = new WaypointPanel(model, () -> invalidateView("Waypoints changed. Plan the new route."),
                 this::planRoute, this::cancelWork);
@@ -381,7 +388,7 @@ public final class VisualizerPanel extends JPanel implements AutoCloseable {
                     ((Number) passages.getValue()).doubleValue(), weighted.isSelected());
             invalidateView("Generating maze..."); long revision = viewRevision;
             generation = new SwingWorker<>() {
-                @Override protected GridSnapshot doInBackground() { return new MazeGenerator().generate(settings); }
+                @Override protected GridSnapshot doInBackground() { return mazeGenerator.apply(settings); }
                 @Override protected void done() {
                     if (closed || revision != viewRevision || generation != this) { return; }
                     generation = null;
